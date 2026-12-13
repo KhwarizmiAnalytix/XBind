@@ -56,9 +56,13 @@
 
 include_guard(GLOBAL)
 
-set(_XSIGMA_BIND_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}")
-get_filename_component(_XSIGMA_BIND_PACKAGE_DIR "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
-get_filename_component(_XSIGMA_BIND_SITE_DIR "${_XSIGMA_BIND_PACKAGE_DIR}" DIRECTORY)
+# Cache entries, not plain variables: include_guard(GLOBAL) skips this file in every directory
+# after the first, and several libraries of one build call xsigma_add_bindings from their own.
+set(_XSIGMA_BIND_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "")
+get_filename_component(_xsb_package_dir "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
+get_filename_component(_xsb_site_dir "${_xsb_package_dir}" DIRECTORY)
+set(_XSIGMA_BIND_PACKAGE_DIR "${_xsb_package_dir}" CACHE INTERNAL "")
+set(_XSIGMA_BIND_SITE_DIR "${_xsb_site_dir}" CACHE INTERNAL "")
 
 set(XSIGMA_BIND_LIBCLANG "$ENV{XSIGMA_BIND_LIBCLANG}" CACHE FILEPATH
     "libclang used by XsigmaBind (empty: auto-detect, see xsigma-bind info)")
