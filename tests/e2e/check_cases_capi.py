@@ -22,8 +22,14 @@ lib.cases_release.argtypes = [ct.c_void_p]
 
 
 def call(name: str, *args: Any, out: Any = None) -> Any:
-    raw = [ct.c_double(a) if isinstance(a, float) else ct.c_int64(a) if isinstance(a, int) else a
-           for a in args]
+    raw = [
+        ct.c_double(a)
+        if isinstance(a, float)
+        else ct.c_int64(a)
+        if isinstance(a, int)
+        else a
+        for a in args
+    ]
     result = out() if out else None
     status = getattr(lib, f"cases_{name}")(*raw, *([ct.byref(result)] if out else []))
     if status:
@@ -57,7 +63,10 @@ def check_null() -> None:  # M1
     fails(INVALID, "object argument is NULL", price, None, out=ct.c_double)
     assert number("price_or_zero__shared_ptr_curve", None) == 0
     curve = obj("curve_new__double", 0.5)
-    for packed, ok in ((struct.pack("=qQ", 1, curve.value), True), (struct.pack("=qQ", 1, 0), False)):
+    for packed, ok in (
+        (struct.pack("=qQ", 1, curve.value), True),
+        (struct.pack("=qQ", 1, 0), False),
+    ):
         args = ("total__vector_shared_ptr_curve", packed, len(packed))
         if ok:
             assert number(*args) == 0.5
@@ -74,13 +83,24 @@ def check_const() -> None:  # W7
     fails(INVALID, "read-only", "bump_shared__shared_ptr_curve", official)
     copy = obj("clone", official)
     fails(INVALID, "read-only", "bump__curve", copy)
-    assert number("curve_rate__void", copy) == 0.05 and number("curve_get_spread", copy) == 0
+    assert (
+        number("curve_rate__void", copy) == 0.05
+        and number("curve_get_spread", copy) == 0
+    )
     desk = obj("desk_new__void")
-    fails(INVALID, "read-only", "curve_set_rate__double", obj("desk_view__void", desk), 1.0)
+    fails(
+        INVALID,
+        "read-only",
+        "curve_set_rate__double",
+        obj("desk_view__void", desk),
+        1.0,
+    )
     call("curve_set_rate__double", obj("desk_edit__void", desk), 1.0)
     call("curve_set_rate__double", obj("desk_get_own", desk), 1.0)
     fixed = obj("official_desk__void")
-    fails(INVALID, "read-only", "curve_set_rate__double", obj("desk_get_own", fixed), 1.0)
+    fails(
+        INVALID, "read-only", "curve_set_rate__double", obj("desk_get_own", fixed), 1.0
+    )
 
 
 def check_kept() -> None:  # S2
@@ -100,7 +120,10 @@ def check_kept() -> None:  # S2
 def check_members() -> None:  # W1 to W3, W6, B1
     facade = obj("facade_new__void")
     call("facade_raise__int", facade, 2)
-    assert integer("facade_level__void", facade) == 3 and integer("facade_limit__void") == 10
+    assert (
+        integer("facade_level__void", facade) == 3
+        and integer("facade_limit__void") == 10
+    )
     assert integer("uses__void") == 1 and integer("uses__void") == 1
     odd = obj("odd_fields_new__int", 3)
     call("odd_fields_set_low_bits", odd, 5)
@@ -108,15 +131,24 @@ def check_members() -> None:  # W1 to W3, W6, B1
     assert integer("odd_fields_get_low_bits", odd) == 5
     assert integer("odd_fields_get_shared", odd) == 11
     leaf = obj("leaf_new__void")
-    assert integer("leaf_deep__int", leaf, 2) == 14 and integer("leaf_deep__void", leaf) == 7
+    assert (
+        integer("leaf_deep__int", leaf, 2) == 14
+        and integer("leaf_deep__void", leaf) == 7
+    )
     motor = obj("car_get_motor", obj("car_new__void"))
     call("engine_set_power", motor, 7)
     assert integer("engine_get_power", motor) == 7
 
 
 def check_results() -> None:  # S1, S4
-    for kind, status in ((b"argument", INVALID), (b"range", INVALID), (b"index", OUT_OF_RANGE),
-                         (b"overflow", OVERFLOW), (b"logic", ERROR), (b"library", ERROR)):
+    for kind, status in (
+        (b"argument", INVALID),
+        (b"range", INVALID),
+        (b"index", OUT_OF_RANGE),
+        (b"overflow", OVERFLOW),
+        (b"logic", ERROR),
+        (b"library", ERROR),
+    ):
         fails(status, kind.decode(), "fail__string", kind)
     assert lib.cases_last_error_type() == b"cases::library_error"
     fails(ERROR, "quote", "fail__string", b"quote")

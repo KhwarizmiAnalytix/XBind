@@ -27,18 +27,38 @@ static_assert(sizeof(void*) == 8, "only 64-bit Excel is supported");
 // written out here so that building an add-in does not need the Excel SDK.
 struct cell
 {
-    struct area { int32_t row_first, row_last, column_first, column_last; };
+    struct area
+    {
+        int32_t row_first, row_last, column_first, column_last;
+    };
     union
     {
-        double         number;
+        double          number;
         const char16_t* text;  // the first character is the length
-        int32_t        boolean;
-        int32_t        error;
-        int32_t        integer;
-        struct { const cell* cells; int32_t rows, columns; } array;
-        struct { uint16_t count; area at; } here;             // a range on the current sheet
-        struct { const void* areas; uint64_t sheet; } there;  // a range on any sheet
-        struct { uint64_t a; int32_t b, c; uint8_t d; } flow; // gives the union its size
+        int32_t         boolean;
+        int32_t         error;
+        int32_t         integer;
+        struct
+        {
+            const cell* cells;
+            int32_t     rows, columns;
+        } array;
+        struct
+        {
+            uint16_t count;
+            area     at;
+        } here;  // a range on the current sheet
+        struct
+        {
+            const void* areas;
+            uint64_t    sheet;
+        } there;  // a range on any sheet
+        struct
+        {
+            uint64_t a;
+            int32_t  b, c;
+            uint8_t  d;
+        } flow;  // gives the union its size
     };
     uint32_t type;
 };
@@ -46,12 +66,33 @@ static_assert(sizeof(cell) == 32, "cell must have the layout of XLOPER12");
 
 enum : uint32_t
 {
-    NUMBER = 0x1, TEXT = 0x2, BOOLEAN = 0x4, THERE = 0x8, ERROR_VALUE = 0x10, ARRAY = 0x40,
-    MISSING = 0x80, EMPTY = 0x100, HERE = 0x400, INTEGER = 0x800,
-    TYPE_BITS = 0xFFF, FREE_BY_EXCEL = 0x1000, FREE_BY_ADDIN = 0x4000
+    NUMBER        = 0x1,
+    TEXT          = 0x2,
+    BOOLEAN       = 0x4,
+    THERE         = 0x8,
+    ERROR_VALUE   = 0x10,
+    ARRAY         = 0x40,
+    MISSING       = 0x80,
+    EMPTY         = 0x100,
+    HERE          = 0x400,
+    INTEGER       = 0x800,
+    TYPE_BITS     = 0xFFF,
+    FREE_BY_EXCEL = 0x1000,
+    FREE_BY_ADDIN = 0x4000
 };
-enum : int32_t { ERROR_VALUE_CODE = 15, ERROR_NA = 42 };
-enum : int { FREE = 0x4000, SHEET_NAME = 0x4005, ADDIN_NAME = 0x4009, CALLER = 89, REGISTER = 149 };
+enum : int32_t
+{
+    ERROR_VALUE_CODE = 15,
+    ERROR_NA         = 42
+};
+enum : int
+{
+    FREE       = 0x4000,
+    SHEET_NAME = 0x4005,
+    ADDIN_NAME = 0x4009,
+    CALLER     = 89,
+    REGISTER   = 149
+};
 
 using excel_function = int (*)(int function, int count, cell** arguments, cell* result);
 
@@ -59,7 +100,9 @@ using excel_function = int (*)(int function, int count, cell** arguments, cell* 
 void call_excel(int function, cell* result, std::initializer_list<cell*> arguments);
 
 //---------------------------------------------------------------------- what a function returns
-struct nothing {};  // shown as #N/A
+struct nothing
+{
+};  // shown as #N/A
 using output = std::variant<nothing, double, bool, std::string>;
 using row    = std::vector<output>;
 
@@ -69,7 +112,10 @@ struct table
 };
 
 // An error value found in an argument: passed on as the result, as Excel's own functions do.
-struct error_in_cell { int32_t code; };
+struct error_in_cell
+{
+    int32_t code;
+};
 
 // Runs the body of a function: converts its result, and any exception to #VALUE!.
 cell* finish(const char* name, const std::function<table()>& body);
@@ -80,7 +126,10 @@ struct view
     const cell* first;
     int         rows, columns, stride;
 
-    const cell& at(int r, int c) const { return first[static_cast<std::ptrdiff_t>(r) * stride + c]; }
+    const cell& at(int r, int c) const
+    {
+        return first[static_cast<std::ptrdiff_t>(r) * stride + c];
+    }
     view        part(int r, int c) const { return {&at(r, c), 1, columns - c, stride}; }
     int         size() const { return rows * columns; }
     const cell& operator[](int i) const { return at(i / columns, i % columns); }
@@ -91,7 +140,7 @@ bool        blank(const cell& c);
 double      to_number(const cell& c);
 bool        to_bool(const cell& c);
 std::string to_text(const cell& c);
-int         to_date(const cell& c);      // Excel's day number -> yyyymmdd
+int         to_date(const cell& c);  // Excel's day number -> yyyymmdd
 double      from_date(int yyyymmdd);
 bool        same_word(const std::string& a, const char* b);
 
@@ -111,8 +160,7 @@ std::shared_ptr<xsigma_object> find(const cell& c);
 //---------------------------------------------------------------------- conversions
 // rank 0: one cell; 1: a row or column; 2: a table. VALUE classes, enums and exposed classes
 // are added by the generated source.
-template <typename T, typename = void>
-struct convert;
+template <typename T, typename = void> struct convert;
 
 template <typename E>
 struct names;  // static constexpr std::array<std::pair<const char*, E>, N> all;
@@ -123,12 +171,15 @@ inline void one_value(const view& v)
     xsigma_capi::require(!blank(v[0]), "a value is missing");
 }
 
-template <>
-struct convert<bool>
+template <> struct convert<bool>
 {
     static constexpr int rank = 0;
-    static bool          read(const view& v) { one_value(v); return to_bool(v[0]); }
-    static output        write(bool v) { return v; }
+    static bool          read(const view& v)
+    {
+        one_value(v);
+        return to_bool(v[0]);
+    }
+    static output write(bool v) { return v; }
 };
 template <typename T>
 struct convert<T, std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>>>
@@ -138,25 +189,30 @@ struct convert<T, std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, b
     {
         one_value(v);
         const double x = to_number(v[0]);
-        xsigma_capi::require(x == std::floor(x) && std::abs(x) <= 9007199254740992.0,
-            "expected a whole number");
+        xsigma_capi::require(
+            x == std::floor(x) && std::abs(x) <= 9007199254740992.0, "expected a whole number");
         return xsigma_capi::narrow<T>(static_cast<int64_t>(x));
     }
     static output write(T v) { return static_cast<double>(v); }
 };
-template <typename T>
-struct convert<T, std::enable_if_t<std::is_floating_point_v<T>>>
+template <typename T> struct convert<T, std::enable_if_t<std::is_floating_point_v<T>>>
 {
     static constexpr int rank = 0;
-    static T             read(const view& v) { one_value(v); return static_cast<T>(to_number(v[0])); }
-    static output        write(T v)
+    static T             read(const view& v)
     {
-        if (!std::isfinite(v)) { return nothing{}; }  // Excel has no NaN or infinity
+        one_value(v);
+        return static_cast<T>(to_number(v[0]));
+    }
+    static output write(T v)
+    {
+        if (!std::isfinite(v))
+        {
+            return nothing{};
+        }  // Excel has no NaN or infinity
         return static_cast<double>(v);
     }
 };
-template <typename T>
-struct convert<T, std::enable_if_t<std::is_enum_v<T>>>
+template <typename T> struct convert<T, std::enable_if_t<std::is_enum_v<T>>>
 {
     static constexpr int rank = 0;
     static T             read(const view& v)
@@ -180,20 +236,25 @@ struct convert<T, std::enable_if_t<std::is_enum_v<T>>>
     {
         for (const auto& [name, value] : names<T>::all)
         {
-            if (value == v) { return std::string(name); }
+            if (value == v)
+            {
+                return std::string(name);
+            }
         }
         return static_cast<double>(v);
     }
 };
-template <>
-struct convert<std::string>
+template <> struct convert<std::string>
 {
     static constexpr int rank = 0;
-    static std::string   read(const view& v) { one_value(v); return to_text(v[0]); }
-    static output        write(std::string_view v) { return std::string(v); }
+    static std::string   read(const view& v)
+    {
+        one_value(v);
+        return to_text(v[0]);
+    }
+    static output write(std::string_view v) { return std::string(v); }
 };
-template <typename T>
-struct convert<std::shared_ptr<T>>
+template <typename T> struct convert<std::shared_ptr<T>>
 {
     static constexpr int      rank = 0;
     static std::shared_ptr<T> read(const view& v)
@@ -203,37 +264,52 @@ struct convert<std::shared_ptr<T>>
     }
     static output write(const std::shared_ptr<T>& v)
     {
-        if (v == nullptr) { return nothing{}; }
+        if (v == nullptr)
+        {
+            return nothing{};
+        }
         return keep(xsigma_capi::wrap(v));
     }
 };
-template <typename T>
-struct convert<T, std::enable_if_t<xsigma_capi::is_exposed<T>::value>>
+template <typename T> struct convert<T, std::enable_if_t<xsigma_capi::is_exposed<T>::value>>
 {
     static constexpr int rank = 0;
     static T             read(const view& v) { return *convert<std::shared_ptr<const T>>::read(v); }
-    static output        write(const T& v) { return convert<std::shared_ptr<T>>::write(std::make_shared<T>(v)); }
+    static output        write(const T& v)
+    {
+        return convert<std::shared_ptr<T>>::write(std::make_shared<T>(v));
+    }
 };
-template <typename T>
-struct convert<std::optional<T>>
+template <typename T> struct convert<std::optional<T>>
 {
     static constexpr int    rank = convert<T>::rank;
     static std::optional<T> read(const view& v)
     {
-        if (v.size() == 1 && blank(v[0])) { return std::nullopt; }
+        if (v.size() == 1 && blank(v[0]))
+        {
+            return std::nullopt;
+        }
         return convert<T>::read(v);
     }
     static auto write(const std::optional<T>& v) -> decltype(convert<T>::write(*v))
     {
-        if (v.has_value()) { return convert<T>::write(*v); }
-        if constexpr (rank == 0) { return nothing{}; }
-        else { return {}; }
+        if (v.has_value())
+        {
+            return convert<T>::write(*v);
+        }
+        if constexpr (rank == 0)
+        {
+            return nothing{};
+        }
+        else
+        {
+            return {};
+        }
     }
 };
-template <typename... Ts>
-struct convert<std::tuple<Ts...>>
+template <typename... Ts> struct convert<std::tuple<Ts...>>
 {
-    static constexpr int rank = 1;
+    static constexpr int     rank = 1;
     static std::tuple<Ts...> read(const view& v)
     {
         return read(v, std::index_sequence_for<Ts...>{});
@@ -241,7 +317,8 @@ struct convert<std::tuple<Ts...>>
     template <std::size_t... I>
     static std::tuple<Ts...> read(const view& v, std::index_sequence<I...> /*unused*/)
     {
-        xsigma_capi::require((v.rows == 1 || v.columns == 1) && v.size() >= static_cast<int>(sizeof...(Ts)),
+        xsigma_capi::require(
+            (v.rows == 1 || v.columns == 1) && v.size() >= static_cast<int>(sizeof...(Ts)),
             "the range has too few columns");
         return std::tuple<Ts...>{convert<Ts>::read(view{&v[static_cast<int>(I)], 1, 1, 1})...};
     }
@@ -250,8 +327,7 @@ struct convert<std::tuple<Ts...>>
         return std::apply([](const Ts&... x) { return row{convert<Ts>::write(x)...}; }, v);
     }
 };
-template <typename A, typename B>
-struct convert<std::pair<A, B>>
+template <typename A, typename B> struct convert<std::pair<A, B>>
 {
     static constexpr int   rank = 1;
     static std::pair<A, B> read(const view& v)
@@ -259,11 +335,13 @@ struct convert<std::pair<A, B>>
         auto t = convert<std::tuple<A, B>>::read(v);
         return {std::get<0>(std::move(t)), std::get<1>(std::move(t))};
     }
-    static row write(const std::pair<A, B>& v) { return {convert<A>::write(v.first), convert<B>::write(v.second)}; }
+    static row write(const std::pair<A, B>& v)
+    {
+        return {convert<A>::write(v.first), convert<B>::write(v.second)};
+    }
 };
 // Blank cells at the end are ignored, so a formula can refer to a longer range than it needs.
-template <typename T>
-struct convert<std::vector<T>>
+template <typename T> struct convert<std::vector<T>>
 {
     static constexpr int  rank = convert<T>::rank + 1;
     static std::vector<T> read(const view& v)
@@ -273,50 +351,72 @@ struct convert<std::vector<T>>
         {
             xsigma_capi::require(v.rows == 1 || v.columns == 1, "expected one row or one column");
             int n = v.size();
-            while (n > 0 && blank(v[n - 1])) { --n; }
-            for (int i = 0; i < n; ++i) { out.push_back(convert<T>::read(view{&v[i], 1, 1, 1})); }
+            while (n > 0 && blank(v[n - 1]))
+            {
+                --n;
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                out.push_back(convert<T>::read(view{&v[i], 1, 1, 1}));
+            }
         }
         else
         {
             int n = v.rows * v.columns;
-            while (n > 0 && blank(v[n - 1])) { --n; }
+            while (n > 0 && blank(v[n - 1]))
+            {
+                --n;
+            }
             const int rows = (n + v.columns - 1) / v.columns;
-            for (int r = 0; r < rows; ++r) { out.push_back(convert<T>::read(v.part(r, 0))); }
+            for (int r = 0; r < rows; ++r)
+            {
+                out.push_back(convert<T>::read(v.part(r, 0)));
+            }
         }
         return out;
     }
-    template <typename Range>
-    static auto write(const Range& v)
+    template <typename Range> static auto write(const Range& v)
     {
         if constexpr (rank == 1)
         {
             row out;
-            for (const auto& x : v) { out.push_back(convert<T>::write(x)); }
+            for (const auto& x : v)
+            {
+                out.push_back(convert<T>::write(x));
+            }
             return out;
         }
         else
         {
             table out;
-            for (const auto& x : v) { out.rows.push_back(convert<T>::write(x)); }
+            for (const auto& x : v)
+            {
+                out.rows.push_back(convert<T>::write(x));
+            }
             return out;
         }
     }
 };
 // One row per entry: the key, then the value.
-template <typename M>
-struct convert_map
+template <typename M> struct convert_map
 {
     static constexpr int rank = 2;
     static M             read(const view& v)
     {
         M   out;
         int n = v.rows * v.columns;
-        while (n > 0 && blank(v[n - 1])) { --n; }
+        while (n > 0 && blank(v[n - 1]))
+        {
+            --n;
+        }
         for (int r = 0; r * v.columns < n; ++r)
         {
             xsigma_capi::require(v.columns >= 2, "expected a key column and a value column");
             view value = v.part(r, 1);
-            if constexpr (convert<typename M::mapped_type>::rank == 0) { value.columns = 1; }
+            if constexpr (convert<typename M::mapped_type>::rank == 0)
+            {
+                value.columns = 1;
+            }
             out.insert_or_assign(convert<typename M::key_type>::read(view{&v.at(r, 0), 1, 1, 1}),
                 convert<typename M::mapped_type>::read(value));
         }
@@ -334,21 +434,26 @@ struct convert_map
             }
             else
             {
-                for (auto& x : convert<typename M::mapped_type>::write(value)) { line.push_back(x); }
+                for (auto& x : convert<typename M::mapped_type>::write(value))
+                {
+                    line.push_back(x);
+                }
             }
             out.rows.push_back(std::move(line));
         }
         return out;
     }
 };
+template <typename K, typename V> struct convert<std::map<K, V>> : convert_map<std::map<K, V>>
+{
+};
 template <typename K, typename V>
-struct convert<std::map<K, V>> : convert_map<std::map<K, V>> {};
-template <typename K, typename V>
-struct convert<std::unordered_map<K, V>> : convert_map<std::unordered_map<K, V>> {};
+struct convert<std::unordered_map<K, V>> : convert_map<std::unordered_map<K, V>>
+{
+};
 
 //---------------------------------------------------------------------- used by each function
-template <typename F>
-auto named(const char* name, F&& read)
+template <typename F> auto named(const char* name, F&& read)
 {
     try
     {
@@ -360,17 +465,18 @@ auto named(const char* name, F&& read)
     }
 }
 
-template <typename T>
-T argument(const cell* c, const char* name)
+template <typename T> T argument(const cell* c, const char* name)
 {
     return named(name, [&] { return convert<T>::read(look(c)); });
 }
 
 // An object passed by pointer: blank is nullptr.
-template <typename T>
-std::shared_ptr<T> pointer(const cell* c, const char* name)
+template <typename T> std::shared_ptr<T> pointer(const cell* c, const char* name)
 {
-    if (blank(*c)) { return nullptr; }
+    if (blank(*c))
+    {
+        return nullptr;
+    }
     return argument<std::shared_ptr<T>>(c, name);
 }
 
@@ -389,42 +495,64 @@ private:
 // The object a method is called on.
 inline std::shared_ptr<xsigma_object> self(const cell* c)
 {
-    return named("object", [&] { one_value(look(c)); return find(look(c)[0]); });
+    return named("object",
+        [&]
+        {
+            one_value(look(c));
+            return find(look(c)[0]);
+        });
 }
 
 // A list is returned as a column, a tuple as a row.
-template <typename T>
-struct is_list : std::false_type {};
-template <typename T>
-struct is_list<std::vector<T>> : std::true_type {};
-template <typename T>
-struct is_list<std::optional<T>> : is_list<T> {};
+template <typename T> struct is_list : std::false_type
+{
+};
+template <typename T> struct is_list<std::vector<T>> : std::true_type
+{
+};
+template <typename T> struct is_list<std::optional<T>> : is_list<T>
+{
+};
 
-inline table put(output v) { return {{{std::move(v)}}}; }
-inline table put(table v) { return v; }
+inline table put(output v)
+{
+    return {{{std::move(v)}}};
+}
+inline table put(table v)
+{
+    return v;
+}
 
-template <typename T>
-table result(const T& v)
+template <typename T> table result(const T& v)
 {
     auto out = convert<T>::write(v);
-    if constexpr (!std::is_same_v<decltype(out), row>) { return put(std::move(out)); }
+    if constexpr (!std::is_same_v<decltype(out), row>)
+    {
+        return put(std::move(out));
+    }
     else if constexpr (is_list<T>::value)
     {
         table column;
-        for (auto& x : out) { column.rows.push_back({std::move(x)}); }
+        for (auto& x : out)
+        {
+            column.rows.push_back({std::move(x)});
+        }
         return column;
     }
-    else { return {{std::move(out)}}; }
+    else
+    {
+        return {{std::move(out)}};
+    }
 }
 
 //---------------------------------------------------------------------- registration
 struct function_info
 {
-    const char*                              symbol;  // exported C name
-    const char*                              name;    // name in Excel
-    const char*                              help;
-    bool                                     threadsafe;
-    bool                                     changes;  // calculated every time
+    const char*                                      symbol;  // exported C name
+    const char*                                      name;    // name in Excel
+    const char*                                      help;
+    bool                                             threadsafe;
+    bool                                             changes;    // calculated every time
     std::vector<std::pair<const char*, const char*>> arguments;  // name, help
 };
 

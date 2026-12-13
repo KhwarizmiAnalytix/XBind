@@ -13,21 +13,30 @@ import sys
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, libclang_problem
+from conftest import libclang_problem, ROOT
 
 pytestmark = pytest.mark.e2e
 
 
 def _tool(name: str) -> str | None:
     return shutil.which(name) or next(
-        (p for p in (f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}") if Path(p).exists()),
-        None)
+        (
+            p
+            for p in (f"/opt/homebrew/bin/{name}", f"/usr/local/bin/{name}")
+            if Path(p).exists()
+        ),
+        None,
+    )
 
 
 def java_home() -> Path | None:
     """A JDK 21 or later: JAVA_HOME, Homebrew's, or the one of the `javac` on PATH."""
-    found = [os.environ.get("JAVA_HOME"),
-             *sorted(map(str, Path("/opt/homebrew/opt").glob("openjdk*/libexec/*/Contents/Home")))]
+    found = [
+        os.environ.get("JAVA_HOME"),
+        *sorted(
+            map(str, Path("/opt/homebrew/opt").glob("openjdk*/libexec/*/Contents/Home"))
+        ),
+    ]
     javac = shutil.which("javac")
     if javac and Path(javac).resolve().parent != Path("/usr/bin"):  # macOS: a stub
         found.append(str(Path(javac).resolve().parents[1]))
@@ -40,8 +49,13 @@ def java_home() -> Path | None:
     return None
 
 
-def run_cmake(source: Path, build: Path, generator: str, configs: tuple[str, ...] = ("",),
-              *options: str) -> None:
+def run_cmake(
+    source: Path,
+    build: Path,
+    generator: str,
+    configs: tuple[str, ...] = ("",),
+    *options: str,
+) -> None:
     cmake, ninja = _tool("cmake"), _tool("ninja")
     if not cmake or not ninja:
         pytest.skip("CMake and Ninja are needed")
@@ -54,30 +68,59 @@ def run_cmake(source: Path, build: Path, generator: str, configs: tuple[str, ...
     cmake_dir = ROOT / "src" / "xsigma_bind" / "cmake"
     env = {**os.environ, "JAVA_HOME": str(java_home() or "")}
     proc = subprocess.run(
-        [cmake, "-S", str(source), "-B", str(build), "-G", generator,
-         f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DXsigmaBind_DIR={cmake_dir}",
-         f"-DPython3_EXECUTABLE={sys.executable}", *options], capture_output=True, text=True,
-        env=env, check=False)
+        [
+            cmake,
+            "-S",
+            str(source),
+            "-B",
+            str(build),
+            "-G",
+            generator,
+            f"-DCMAKE_MAKE_PROGRAM={ninja}",
+            f"-DXsigmaBind_DIR={cmake_dir}",
+            f"-DPython3_EXECUTABLE={sys.executable}",
+            *options,
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     for config in configs:
         args = ["--config", config] if config else []
-        proc = subprocess.run([cmake, "--build", str(build), *args], capture_output=True,
-                              text=True, check=False)
+        proc = subprocess.run(
+            [cmake, "--build", str(build), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 @pytest.fixture(scope="session")
 def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
     build = tmp_path_factory.mktemp("e2e")
-    run_cmake(ROOT / "tests" / "e2e", build, "Ninja", ("",),
-              f"-DDEMO_JAVA={'ON' if java_home() else 'OFF'}")
+    run_cmake(
+        ROOT / "tests" / "e2e",
+        build,
+        "Ninja",
+        ("",),
+        f"-DDEMO_JAVA={'ON' if java_home() else 'OFF'}",
+    )
     return build
 
 
 def _run(build: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "PYTHONPATH": str(build / "xsigma_bind" / "python")}
-    return subprocess.run([sys.executable, str(ROOT / "tests" / "e2e" / "check_demo.py"), *args],
-                          env=env, capture_output=True, text=True, timeout=120, check=False)
+    return subprocess.run(
+        [sys.executable, str(ROOT / "tests" / "e2e" / "check_demo.py"), *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
 
 
 def test_generated_module_behaves(built: Path) -> None:
@@ -91,13 +134,20 @@ def test_clean_shutdown_with_registered_script_object(built: Path) -> None:
 
 
 def _library(directory: Path) -> str:
-    return next(str(p) for p in directory.iterdir() if p.suffix in (".dylib", ".so", ".dll"))
+    return next(
+        str(p) for p in directory.iterdir() if p.suffix in (".dylib", ".so", ".dll")
+    )
 
 
 def _check(script: str, *args: str, **env: str) -> None:
-    proc = subprocess.run([sys.executable, str(ROOT / "tests" / "e2e" / script), *args],
-                          env={**os.environ, **env}, capture_output=True, text=True, timeout=120,
-                          check=False)
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "tests" / "e2e" / script), *args],
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
@@ -119,18 +169,33 @@ def test_cases_in_java(built: Path, tmp_path: Path) -> None:
 
 def test_c_abi_behaves(built: Path) -> None:
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "tests" / "e2e" / "check_capi.py"),
-         _library(built / "xsigma_bind" / "capi"), _library(built / "second" / "capi")],
-        capture_output=True, text=True, timeout=120, check=False)
+        [
+            sys.executable,
+            str(ROOT / "tests" / "e2e" / "check_capi.py"),
+            _library(built / "xsigma_bind" / "capi"),
+            _library(built / "second" / "capi"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_excel_add_in_behaves(built: Path) -> None:
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "tests" / "e2e" / "check_excel.py"),
-         str(built / "xsigma_bind" / "excel" / "demo.xll"),
-         str(built / "second" / "excel" / "second.xll")],
-        capture_output=True, text=True, timeout=120, check=False)
+        [
+            sys.executable,
+            str(ROOT / "tests" / "e2e" / "check_excel.py"),
+            str(built / "xsigma_bind" / "excel" / "demo.xll"),
+            str(built / "second" / "excel" / "second.xll"),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
@@ -142,59 +207,127 @@ def _java(program: str, libraries: list[Path], tmp_path: Path, *args: str) -> No
     jars = list(map(str, libraries))
     flags = ["--release", "21", "--enable-preview"] if preview else []
     proc = subprocess.run(
-        [str(home / "bin" / "javac"), *flags, "-cp", os.pathsep.join(jars), "-d", str(tmp_path),
-         str(ROOT / "tests" / "e2e" / f"{program}.java")], capture_output=True, text=True,
-        check=False)
+        [
+            str(home / "bin" / "javac"),
+            *flags,
+            "-cp",
+            os.pathsep.join(jars),
+            "-d",
+            str(tmp_path),
+            str(ROOT / "tests" / "e2e" / f"{program}.java"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     proc = subprocess.run(
-        [str(home / "bin" / "java"), *(["--enable-preview"] if preview else []),
-         "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join([*jars, str(tmp_path)]),
-         program, *args], capture_output=True, text=True, timeout=120, check=False)
+        [
+            str(home / "bin" / "java"),
+            *(["--enable-preview"] if preview else []),
+            "--enable-native-access=ALL-UNNAMED",
+            "-cp",
+            os.pathsep.join([*jars, str(tmp_path)]),
+            program,
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 @pytest.mark.parametrize("mode", [(), ("shutdown",)])
 def test_java_behaves(built: Path, tmp_path: Path, mode: tuple[str, ...]) -> None:
-    _java("CheckJava", [built / "xsigma_bind" / "java" / "demo.jar",
-                        built / "second" / "java" / "second.jar"], tmp_path, *mode)
+    _java(
+        "CheckJava",
+        [
+            built / "xsigma_bind" / "java" / "demo.jar",
+            built / "second" / "java" / "second.jar",
+        ],
+        tmp_path,
+        *mode,
+    )
 
 
 def test_packed_types_round_trip(built: Path) -> None:
-    proc = subprocess.run([str(built / "capi_codec")], capture_output=True, text=True, timeout=120, check=False)
+    proc = subprocess.run(
+        [str(built / "capi_codec")],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
 def test_python_module_uses_another_modules_classes(built: Path) -> None:
-    code = ("import xsb_demo as d, xsb_second as s; h = s.Holder(); h.keep(d.Circle(2.0)); "
-            "assert type(h.kept()) is d.Circle and isinstance(s.UnitSquare(), d.Shape)")
+    code = (
+        "import xsb_demo as d, xsb_second as s; h = s.Holder(); h.keep(d.Circle(2.0)); "
+        "assert type(h.kept()) is d.Circle and isinstance(s.UnitSquare(), d.Shape)"
+    )
     path = os.pathsep.join(str(built / x / "python") for x in ("xsigma_bind", "second"))
-    proc = subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": path},
-                          capture_output=True, text=True, timeout=120, check=False)
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        env={**os.environ, "PYTHONPATH": path},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
-@pytest.mark.parametrize(("key", "value", "why"), [
-    ("headers", "0" * 64, "they were built from different headers"),
-    ("abi", "other", "it was built for other, this module for "),
-    ("classes", {"demo::shape": (1, 1)}, "demo::shape does not have the same size in both")])
+@pytest.mark.parametrize(
+    ("key", "value", "why"),
+    [
+        ("headers", "0" * 64, "they were built from different headers"),
+        ("abi", "other", "it was built for other, this module for "),
+        (
+            "classes",
+            {"demo::shape": (1, 1)},
+            "demo::shape does not have the same size in both",
+        ),
+    ],
+)
 def test_python_module_built_differently_is_refused(
-        built: Path, key: str, value: object, why: str) -> None:
-    code = (f"import xsb_demo; xsb_demo._ext.__xsigma_bind__[{key!r}] = {value!r}\n"
-            "try: import xsb_second\nexcept ImportError as e: print(e)")
+    built: Path, key: str, value: object, why: str
+) -> None:
+    code = (
+        f"import xsb_demo; xsb_demo._ext.__xsigma_bind__[{key!r}] = {value!r}\n"
+        "try: import xsb_second\nexcept ImportError as e: print(e)"
+    )
     path = os.pathsep.join(str(built / x / "python") for x in ("xsigma_bind", "second"))
-    proc = subprocess.run([sys.executable, "-c", code], env={**os.environ, "PYTHONPATH": path},
-                          capture_output=True, text=True, timeout=120, check=False)
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        env={**os.environ, "PYTHONPATH": path},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "xsb_demo and this module cannot exchange C++ objects" in proc.stdout, proc.stdout
+    assert "xsb_demo and this module cannot exchange C++ objects" in proc.stdout, (
+        proc.stdout
+    )
     assert why in proc.stdout and "Build both from the same sources" in proc.stdout
 
 
-def _interpreter(directory: Path, *args: str, name: str = "demopython",
-                 **env: str) -> subprocess.CompletedProcess[str]:
+def _interpreter(
+    directory: Path, *args: str, name: str = "demopython", **env: str
+) -> subprocess.CompletedProcess[str]:
     clean = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     exe = directory / (f"{name}.exe" if os.name == "nt" else name)
-    return subprocess.run([str(exe), *args], env={**clean, **env}, capture_output=True,
-                          text=True, timeout=120, check=False)
+    return subprocess.run(
+        [str(exe), *args],
+        env={**clean, **env},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
 
 
 def test_interpreter_runs_scripts(built: Path) -> None:
@@ -206,9 +339,11 @@ def test_interpreter_is_the_configured_python(built: Path, tmp_path: Path) -> No
     """Same environment as the Python of the build, and both libraries' modules, also in the
     Python processes a script starts; PYTHONPATH and the exit code still work."""
     (tmp_path / "mine.py").write_text("", encoding="utf-8")
-    code = ("import subprocess, sys, pybind11, mine, xsb_demo, xsb_second; "
-            "print(sys.prefix, sys.argv[1], sep='\\n'); "
-            "sys.exit(3 + subprocess.call([sys.executable, '-c', 'import xsb_demo']))")
+    code = (
+        "import subprocess, sys, pybind11, mine, xsb_demo, xsb_second; "
+        "print(sys.prefix, sys.argv[1], sep='\\n'); "
+        "sys.exit(3 + subprocess.call([sys.executable, '-c', 'import xsb_demo']))"
+    )
     proc = _interpreter(built, "-c", code, "a b", PYTHONPATH=str(tmp_path))
     assert proc.returncode == 3, proc.stdout + proc.stderr
     prefix, argument = proc.stdout.splitlines()
@@ -220,11 +355,15 @@ def test_interpreter_prints_the_python_stack_of_a_crash(built: Path) -> None:
     assert proc.returncode != 0 and "in failing" in proc.stderr, proc.stderr
 
 
-@pytest.mark.skipif(os.name == "nt", reason="not on Windows: ctypes cannot open the program")
+@pytest.mark.skipif(
+    os.name == "nt", reason="not on Windows: ctypes cannot open the program"
+)
 def test_python_stack_for_the_debugger(built: Path) -> None:
     """What a debugger calls; here called from C while a Python error is being handled."""
-    code = ("import ctypes\ndef outer(): ctypes.CDLL(None).python_stack()\n"
-            "try: 1 / 0\nexcept ZeroDivisionError: outer()\nprint('went on')")
+    code = (
+        "import ctypes\ndef outer(): ctypes.CDLL(None).python_stack()\n"
+        "try: 1 / 0\nexcept ZeroDivisionError: outer()\nprint('went on')"
+    )
     proc = _interpreter(built, "-c", code)
     assert proc.returncode == 0 and "went on" in proc.stdout, proc.stdout + proc.stderr
     assert "in outer" in proc.stderr, proc.stderr
@@ -235,18 +374,34 @@ def header_only(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Include paths of an INTERFACE target, an unannotated header that cannot compile,
     and Debug and Release modules side by side."""
     build = tmp_path_factory.mktemp("header only")  # and a space in the path
-    run_cmake(ROOT / "tests" / "e2e" / "header_only", build, "Ninja Multi-Config",
-              ("Debug", "Release"))
+    run_cmake(
+        ROOT / "tests" / "e2e" / "header_only",
+        build,
+        "Ninja Multi-Config",
+        ("Debug", "Release"),
+    )
     return build
 
 
-@pytest.mark.parametrize(("config", "expected"), [("Debug", "42 True"), ("Release", "42 False")])
+@pytest.mark.parametrize(
+    ("config", "expected"), [("Debug", "42 True"), ("Release", "42 False")]
+)
 def test_interface_library_with_two_configurations(
-        header_only: Path, config: str, expected: str) -> None:
+    header_only: Path, config: str, expected: str
+) -> None:
     code = "import xsb_hdr; t = xsb_hdr.Thing(); print(t.answer(), t.debug())"
-    env = {**os.environ, "PYTHONPATH": str(header_only / "xsigma_bind" / "python" / config)}
-    proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
-                          text=True, timeout=120, check=False)
+    env = {
+        **os.environ,
+        "PYTHONPATH": str(header_only / "xsigma_bind" / "python" / config),
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.stdout.strip() == expected, proc.stdout + proc.stderr
     proc = _interpreter(header_only / config, "-c", code, name="hdrpython")
     assert proc.stdout.strip() == expected, proc.stdout + proc.stderr
@@ -256,30 +411,64 @@ def _debugger() -> list[str] | None:
     """Stop at the first C++ throw, then print the Python and the C++ stack."""
     gdb, lldb = shutil.which("gdb"), shutil.which("lldb")
     if gdb:
-        steps = ("set breakpoint pending on", "catch throw", "run", "call python_stack()", "bt")
-        return [gdb, "--batch", "-nx", *(a for s in steps for a in ("-ex", s)), "--args"]
+        steps = (
+            "set breakpoint pending on",
+            "catch throw",
+            "run",
+            "call python_stack()",
+            "bt",
+        )
+        return [
+            gdb,
+            "--batch",
+            "-nx",
+            *(a for s in steps for a in ("-ex", s)),
+            "--args",
+        ]
     if lldb:
         steps = ("breakpoint set -E c++", "run", "expr python_stack()", "bt")
-        return [lldb, "--batch", "--no-lldbinit", *(a for s in steps for a in ("-o", s)), "--"]
+        return [
+            lldb,
+            "--batch",
+            "--no-lldbinit",
+            *(a for s in steps for a in ("-o", s)),
+            "--",
+        ]
     return None
 
 
-@pytest.mark.skipif(os.name == "nt", reason="not on Windows: no debugger to run from a script")
-def test_debugger_stops_where_the_library_throws(header_only: Path, tmp_path: Path) -> None:
+@pytest.mark.skipif(
+    os.name == "nt", reason="not on Windows: no debugger to run from a script"
+)
+def test_debugger_stops_where_the_library_throws(
+    header_only: Path, tmp_path: Path
+) -> None:
     """What docs/debugging.md promises: the C++ line that throws, and the script line."""
     debugger = _debugger()
     if debugger is None:
         pytest.skip("gdb or lldb is needed")
     script = tmp_path / "script.py"
-    script.write_text("import xsb_hdr\n\ndef call_library():\n    xsb_hdr.Thing().fail(-1)\n\n"
-                      "call_library()\n", encoding="utf-8")
+    script.write_text(
+        "import xsb_hdr\n\ndef call_library():\n    xsb_hdr.Thing().fail(-1)\n\n"
+        "call_library()\n",
+        encoding="utf-8",
+    )
     header = ROOT / "tests" / "e2e" / "header_only" / "include" / "hdr" / "hdr.h"
-    line = 1 + next(i for i, text in enumerate(header.read_text(encoding="utf-8").splitlines())
-                    if "throw std::out_of_range" in text)
+    line = 1 + next(
+        i
+        for i, text in enumerate(header.read_text(encoding="utf-8").splitlines())
+        if "throw std::out_of_range" in text
+    )
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    proc = subprocess.run([*debugger, str(header_only / "Debug" / "hdrpython"), str(script)],
-                          env={**env, "DEBUGINFOD_URLS": ""}, stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=300, check=False)
+    proc = subprocess.run(
+        [*debugger, str(header_only / "Debug" / "hdrpython"), str(script)],
+        env={**env, "DEBUGINFOD_URLS": ""},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
     output = proc.stdout + proc.stderr
     assert "line 4 in call_library" in output, output
     assert f"hdr.h:{line}" in output, output

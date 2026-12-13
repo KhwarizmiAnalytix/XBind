@@ -35,7 +35,11 @@ class XlOper(ct.Structure):
 
 
 class _Array(ct.Structure):
-    _fields_ = [("cells", ct.POINTER(XlOper)), ("rows", ct.c_int32), ("columns", ct.c_int32)]
+    _fields_ = [
+        ("cells", ct.POINTER(XlOper)),
+        ("rows", ct.c_int32),
+        ("columns", ct.c_int32),
+    ]
 
 
 class _Here(ct.Structure):
@@ -43,25 +47,40 @@ class _Here(ct.Structure):
 
 
 class _Flow(ct.Structure):
-    _fields_ = [("a", ct.c_uint64), ("b", ct.c_int32), ("c", ct.c_int32), ("d", ct.c_uint8)]
+    _fields_ = [
+        ("a", ct.c_uint64),
+        ("b", ct.c_int32),
+        ("c", ct.c_int32),
+        ("d", ct.c_uint8),
+    ]
 
 
 class _Value(ct.Union):
-    _fields_ = [("number", ct.c_double), ("text", ct.POINTER(ct.c_uint16)),
-                ("boolean", ct.c_int32), ("error", ct.c_int32), ("integer", ct.c_int32),
-                ("array", _Array), ("here", _Here), ("flow", _Flow)]
+    _fields_ = [
+        ("number", ct.c_double),
+        ("text", ct.POINTER(ct.c_uint16)),
+        ("boolean", ct.c_int32),
+        ("error", ct.c_int32),
+        ("integer", ct.c_int32),
+        ("array", _Array),
+        ("here", _Here),
+        ("flow", _Flow),
+    ]
 
 
 XlOper._fields_ = [("value", _Value), ("type", ct.c_uint32)]
 assert ct.sizeof(XlOper) == 32
-CALLBACK = ct.CFUNCTYPE(ct.c_int, ct.c_int, ct.c_int, ct.POINTER(ct.POINTER(XlOper)),
-                        ct.POINTER(XlOper))
+CALLBACK = ct.CFUNCTYPE(
+    ct.c_int, ct.c_int, ct.c_int, ct.POINTER(ct.POINTER(XlOper)), ct.POINTER(XlOper)
+)
 
 
 @contextlib.contextmanager
 def new_session(path: str) -> Iterator[Excel]:
     """The add-in loaded afresh, as when Excel is started again."""
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:  # in use on Windows
+    with tempfile.TemporaryDirectory(
+        ignore_cleanup_errors=True
+    ) as folder:  # in use on Windows
         yield Excel(shutil.copy(path, folder))
 
 
@@ -82,8 +101,12 @@ class Excel:
     def text(self, s: str) -> Any:
         units = s.encode("utf-16-le")
         buffer = (ct.c_uint16 * (len(units) // 2 + 1))(
-            len(units) // 2, *(int.from_bytes(units[i:i + 2], "little")
-                               for i in range(0, len(units), 2)))
+            len(units) // 2,
+            *(
+                int.from_bytes(units[i : i + 2], "little")
+                for i in range(0, len(units), 2)
+            ),
+        )
         self.keep.append(buffer)
         return ct.cast(buffer, ct.POINTER(ct.c_uint16))
 
@@ -102,7 +125,9 @@ class Excel:
         elif isinstance(v, str):
             c.type, c.value.text = TEXT, self.text(v)
         else:  # a list of rows
-            cells = (XlOper * (len(v) * len(v[0])))(*(self.to_cell(x) for row in v for x in row))
+            cells = (XlOper * (len(v) * len(v[0])))(
+                *(self.to_cell(x) for row in v for x in row)
+            )
             self.keep.append(cells)
             c.type = ARRAY
             c.value.array = _Array(cells, len(v), len(v[0]))
@@ -114,15 +139,19 @@ class Excel:
             return c.value.number
         if kind == TEXT:
             n = c.value.text[0]
-            return bytes(memoryview((ct.c_uint16 * n)(*c.value.text[1:n + 1]))).decode("utf-16-le")
+            return bytes(
+                memoryview((ct.c_uint16 * n)(*c.value.text[1 : n + 1]))
+            ).decode("utf-16-le")
         if kind == BOOLEAN:
             return bool(c.value.boolean)
         if kind == ERROR:
             return CellError(ERRORS[c.value.error])
         assert kind == ARRAY, hex(c.type)
         a = c.value.array
-        return [[self.from_cell(a.cells[r * a.columns + k]) for k in range(a.columns)]
-                for r in range(a.rows)]
+        return [
+            [self.from_cell(a.cells[r * a.columns + k]) for k in range(a.columns)]
+            for r in range(a.rows)
+        ]
 
     # ------------------------------------------------------------- called by the add-in
     def _callback(self, function: int, count: int, args: Any, result: Any) -> int:
@@ -156,8 +185,14 @@ class Excel:
             proc = getattr(self.lib, v[1])
             proc.restype = ct.POINTER(XlOper)
             proc.argtypes = [ct.POINTER(XlOper)] * len(names)
-            self.functions[v[3]] = {"proc": proc, "arguments": names, "types": v[2],
-                                    "category": v[6], "help": v[9], "argument_help": v[10:]}
+            self.functions[v[3]] = {
+                "proc": proc,
+                "arguments": names,
+                "types": v[2],
+                "category": v[6],
+                "help": v[9],
+                "argument_help": v[10:],
+            }
             result[0] = self.to_cell(1.0)
         else:
             return 32  # xlretFailed

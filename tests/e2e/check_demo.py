@@ -78,7 +78,9 @@ def check_excel_dates() -> None:
 
 def check_handles() -> None:
     text = d.Circle("2.5")
-    assert type(text) is d.Circle and text.radius() == 2.5 and text.color is d.Color.BLUE
+    assert (
+        type(text) is d.Circle and text.radius() == 2.5 and text.color is d.Color.BLUE
+    )
     assert d.Circle("2.5", d.Color.RED).color is d.Color.RED
     assert d.Circle.from_string("2.5") == text
     try:
@@ -159,8 +161,13 @@ def main() -> int:
         # unregister it before the interpreter goes away.
         d.ShapeRegistry.register_shape("LEFT", Square(1.0))
         return 0
-    for check in (check_values_and_enums, check_handles, check_inheritance,
-                  check_script_subclass, check_extensions):
+    for check in (
+        check_values_and_enums,
+        check_handles,
+        check_inheritance,
+        check_script_subclass,
+        check_extensions,
+    ):
         check()
         print(f"ok {check.__name__}")
     return 0

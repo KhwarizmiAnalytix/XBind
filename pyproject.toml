@@ -15,6 +15,7 @@ dependencies = [
     "jsonschema>=4.20,<5",
     "tomli>=2; python_version < '3.11'",
 ]
+classifiers = ["Programming Language :: Python :: 3"]
 
 [project.optional-dependencies]
 # What `pip install --no-build-isolation <library>/bindings` needs.
@@ -60,15 +61,11 @@ testpaths = ["tests"]
 markers = ["e2e: builds and imports a generated pybind11 module (needs CMake, Ninja and a C++20 compiler)"]
 
 
-[tool.ruff]
-line-length = 88
-# The oldest Python that requires-python allows: newer syntax would break it.
-target-version = "py310"
-# Generated code, compared with what the generator writes.
-extend-exclude = ["tests/golden"]
-
-[tool.ruff.format]
-
-
 [tool.codespell]
 skip = "ThirdParty,third_party,vendor,.git,build,build_*,build-*,bazel-*,.venv,__pycache__"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.format]

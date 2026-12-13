@@ -47,10 +47,26 @@ def csharp_interface(name: str) -> str:
 
 
 _OPERATOR_TOKENS = {
-    "==": "eq", "!=": "ne", "<": "lt", "<=": "le", ">": "gt", ">=": "ge",
-    "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "mod",
-    "+=": "iadd", "-=": "isub", "*=": "imul", "/=": "idiv",
-    "[]": "getitem", "()": "call", "<=>": "cmp", "!": "not", "~": "invert",
+    "==": "eq",
+    "!=": "ne",
+    "<": "lt",
+    "<=": "le",
+    ">": "gt",
+    ">=": "ge",
+    "+": "add",
+    "-": "sub",
+    "*": "mul",
+    "/": "div",
+    "%": "mod",
+    "+=": "iadd",
+    "-=": "isub",
+    "*=": "imul",
+    "/=": "idiv",
+    "[]": "getitem",
+    "()": "call",
+    "<=>": "cmp",
+    "!": "not",
+    "~": "invert",
 }
 
 
@@ -58,7 +74,7 @@ def operator_symbol(name: str) -> str | None:
     """``operator==`` -> ``==``; None for non-operators and conversion functions."""
     if not name.startswith("operator"):
         return None
-    sym = name[len("operator"):].strip()
+    sym = name[len("operator") :].strip()
     if not sym or sym[0].isalpha() or sym[0] == "_":
         return None
     return sym
@@ -71,11 +87,26 @@ def operator_word(name: str) -> str:
 
 #: Method names for languages without operator overloading.
 _OPERATOR_NAMES = {
-    "==": "equal_to", "!=": "not_equal_to", "<": "less_than", "<=": "less_or_equal",
-    ">": "greater_than", ">=": "greater_or_equal", "+": "add", "-": "subtract",
-    "*": "multiply", "/": "divide", "%": "remainder", "+=": "add_assign",
-    "-=": "subtract_assign", "*=": "multiply_assign", "/=": "divide_assign",
-    "[]": "get_item", "()": "call", "<=>": "compare", "!": "not", "~": "invert",
+    "==": "equal_to",
+    "!=": "not_equal_to",
+    "<": "less_than",
+    "<=": "less_or_equal",
+    ">": "greater_than",
+    ">=": "greater_or_equal",
+    "+": "add",
+    "-": "subtract",
+    "*": "multiply",
+    "/": "divide",
+    "%": "remainder",
+    "+=": "add_assign",
+    "-=": "subtract_assign",
+    "*=": "multiply_assign",
+    "/=": "divide_assign",
+    "[]": "get_item",
+    "()": "call",
+    "<=>": "compare",
+    "!": "not",
+    "~": "invert",
 }
 
 
@@ -83,7 +114,9 @@ def operator_name(name: str, operands: int) -> str:
     """``operator+`` -> ``add``; with one operand, ``operator-`` -> ``negate``."""
     sym = operator_symbol(name) or ""
     unary = {"-": "negate", "+": "plus", "*": "dereference"}
-    return unary[sym] if operands == 1 and sym in unary else _OPERATOR_NAMES.get(sym, "")
+    return (
+        unary[sym] if operands == 1 and sym in unary else _OPERATOR_NAMES.get(sym, "")
+    )
 
 
 def identifier(text: str) -> str:

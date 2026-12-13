@@ -1,71 +1,77 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-# xsigma_add_bindings(<target>
-#     PREFIX        <macro prefix>          # DATETIME (reads DATETIME_EXPOSE, ...)
-#     [NAMESPACE    <C++ namespace>]        # datetime
-#     [PACKAGE      <python import name>]   # khwarizmi.datetime (default: lower-case target)
-#     [MODULE       <module name>]          # DateTime (default: <target>)
-#     [EXCEL_PREFIX <prefix>]               # DT
-#     [VERSION      <library version>]      # default: PROJECT_VERSION
-#     [LANGUAGES    <lang>...]              # python (default), capi, java, excel (csharp: planned)
-#     [INCLUDE_DIR  <dir>...]               # default: ${CMAKE_CURRENT_SOURCE_DIR}/include
-#     [HEADERS      <header>...]            # default: every header under INCLUDE_DIR that
-#                                           # uses <PREFIX>_EXPOSE
-#     [IMPORTS      <api.json|package>...]  # dependencies whose types are reused, not rebound:
-#                                           # an api.json, or an installed Python package
-#     [IMPORT_JARS  <jar>...]               # Java: the jars of those dependencies
-#     [EXTENSIONS_DIR <dir>]                # default: bindings/extensions if it exists
-#     [TEMPLATES_DIR  <dir>]                # default: bindings/templates if it exists
-#     [OUTPUT_DIR   <dir>]                  # default: ${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind
-#     [INSTALL])                            # install the package (component: the language)
+# xsigma_add_bindings(<target> PREFIX        <macro prefix>          # DATETIME
+# (reads DATETIME_EXPOSE, ...) [NAMESPACE    <C++ namespace>]        # datetime
+# [PACKAGE      <python import name>]   # khwarizmi.datetime (default:
+# lower-case target) [MODULE       <module name>]          # DateTime (default:
+# <target>) [EXCEL_PREFIX <prefix>]               # DT [VERSION      <library
+# version>]      # default: PROJECT_VERSION [LANGUAGES    <lang>...] # python
+# (default), capi, java, excel (csharp: planned) [INCLUDE_DIR <dir>...] #
+# default: ${CMAKE_CURRENT_SOURCE_DIR}/include [HEADERS      <header>...] #
+# default: every header under INCLUDE_DIR that # uses <PREFIX>_EXPOSE [IMPORTS
+# <api.json|package>...] # dependencies whose types are reused, not rebound: #
+# an api.json, or an installed Python package [IMPORT_JARS  <jar>...] # Java:
+# the jars of those dependencies [EXTENSIONS_DIR <dir>]                #
+# default: bindings/extensions if it exists [TEMPLATES_DIR  <dir>] # default:
+# bindings/templates if it exists [OUTPUT_DIR   <dir>] # default:
+# ${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind [INSTALL]) # install the package
+# (component: the language)
 #
-# A static library is linked into each module, so every package has its own copy of the library's
-# global state. When <target> is a SHARED library, the package of <target> ships it (with the
-# shared libraries of this build that it links to), and the packages that import this one load
-# that same copy: link them to a shared build of <target> too, under the same target name.
-# Excel add-ins need a static library.
+# A static library is linked into each module, so every package has its own copy
+# of the library's global state. When <target> is a SHARED library, the package
+# of <target> ships it (with the shared libraries of this build that it links
+# to), and the packages that import this one load that same copy: link them to a
+# shared build of <target> too, under the same target name. Excel add-ins need a
+# static library.
 #
-# Generation is a custom command that depends on the public headers, the extension
-# files and the generator itself; everything goes to the build tree. For Python the
-# result is <target>_PYTHON_DIR/<package path>/ holding __init__.py and the extension
-# module, importable with PYTHONPATH=<target>_PYTHON_DIR. That directory is
-# <OUTPUT_DIR>/python, or <OUTPUT_DIR>/python/$<CONFIG> with a multi-config generator
-# (the variable then holds the generator expression).
+# Generation is a custom command that depends on the public headers, the
+# extension files and the generator itself; everything goes to the build tree.
+# For Python the result is <target>_PYTHON_DIR/<package path>/ holding
+# __init__.py and the extension module, importable with
+# PYTHONPATH=<target>_PYTHON_DIR. That directory is <OUTPUT_DIR>/python, or
+# <OUTPUT_DIR>/python/$<CONFIG> with a multi-config generator (the variable then
+# holds the generator expression).
 #
-# <target> may be a compiled library, a header-only INTERFACE library or an imported one.
+# <target> may be a compiled library, a header-only INTERFACE library or an
+# imported one.
 #
-# For capi the result is the shared library <target>_CAPI_DIR/<module>_capi and its C
-# headers in <OUTPUT_DIR>/c/include. For java it is <target>_JAR, which holds that shared
-# library for the platform it was built on; it needs JDK 22 (or 21, see README). For excel it
-# is the add-in <target>_XLL.
+# For capi the result is the shared library <target>_CAPI_DIR/<module>_capi and
+# its C headers in <OUTPUT_DIR>/c/include. For java it is <target>_JAR, which
+# holds that shared library for the platform it was built on; it needs JDK 22
+# (or 21, see README). For excel it is the add-in <target>_XLL.
 #
-# Targets: <target>_bindings_model (api.json), <target>_python (the pybind11 module),
-# <target>_capi (the C ABI library), <target>_java (the jar),
-# <target>_excel (the add-in).
-# Variables: <target>_API_JSON, <target>_PYTHON_DIR, <target>_CAPI_DIR, <target>_JAR,
-# <target>_XLL.
+# Targets: <target>_bindings_model (api.json), <target>_python (the pybind11
+# module), <target>_capi (the C ABI library), <target>_java (the jar),
+# <target>_excel (the add-in). Variables: <target>_API_JSON,
+# <target>_PYTHON_DIR, <target>_CAPI_DIR, <target>_JAR, <target>_XLL.
 #
 # xsigma_add_python_interpreter(<name> <target>...)
 #
-# Adds the executable <name>: a Python interpreter that finds the Python modules of those
-# targets in this build tree, for use in a C++ debugger (<name> script.py, <name> -m pytest).
-# Building it builds the modules. Call it after xsigma_add_bindings, in the same directory or
-# below. It uses the standard library and the installed packages of Python3_EXECUTABLE, needs a
-# shared libpython (without one it warns and adds no target) and is not installed.
+# Adds the executable <name>: a Python interpreter that finds the Python modules
+# of those targets in this build tree, for use in a C++ debugger (<name>
+# script.py, <name> -m pytest). Building it builds the modules. Call it after
+# xsigma_add_bindings, in the same directory or below. It uses the standard
+# library and the installed packages of Python3_EXECUTABLE, needs a shared
+# libpython (without one it warns and adds no target) and is not installed.
 
 include_guard(GLOBAL)
 
-# Cache entries, not plain variables: include_guard(GLOBAL) skips this file in every directory
-# after the first, and several libraries of one build call xsigma_add_bindings from their own.
+# Cache entries, not plain variables: include_guard(GLOBAL) skips this file in
+# every directory after the first, and several libraries of one build call
+# xsigma_add_bindings from their own.
 set(_XSIGMA_BIND_CMAKE_DIR "${CMAKE_CURRENT_LIST_DIR}" CACHE INTERNAL "")
 get_filename_component(_xsb_package_dir "${CMAKE_CURRENT_LIST_DIR}" DIRECTORY)
 get_filename_component(_xsb_site_dir "${_xsb_package_dir}" DIRECTORY)
 set(_XSIGMA_BIND_PACKAGE_DIR "${_xsb_package_dir}" CACHE INTERNAL "")
 set(_XSIGMA_BIND_SITE_DIR "${_xsb_site_dir}" CACHE INTERNAL "")
 
-set(XSIGMA_BIND_LIBCLANG "$ENV{XSIGMA_BIND_LIBCLANG}" CACHE FILEPATH
-    "libclang used by XsigmaBind (empty: auto-detect, see xsigma-bind info)")
+set(XSIGMA_BIND_LIBCLANG
+    "$ENV{XSIGMA_BIND_LIBCLANG}"
+    CACHE
+      FILEPATH
+      "libclang used by XsigmaBind (empty: auto-detect, see xsigma-bind info)"
+)
 
 function(_xsigma_bind_command out_var)
   # PYTHONPATH points at the site-packages this file was installed into, so the
@@ -78,25 +84,33 @@ function(_xsigma_bind_command out_var)
   set(${out_var} "${_cmd}" PARENT_SCOPE)
 endfunction()
 
-# The api.json shipped inside an installed binding package (found without importing it).
+# The api.json shipped inside an installed binding package (found without
+# importing it).
 function(_xsigma_bind_package_model package out_var)
   execute_process(
-    COMMAND "${Python3_EXECUTABLE}" -c "import importlib.util as u, pathlib, sys
+    COMMAND
+      "${Python3_EXECUTABLE}" -c "import importlib.util as u, pathlib, sys
 try:
     s = u.find_spec(sys.argv[1])
 except ModuleNotFoundError:
     s = None
 p = pathlib.Path(s.origin).with_name('api.json') if s and s.origin else None
 print(p.as_posix() if p and p.is_file() else '')" "${package}"
-    OUTPUT_VARIABLE _path OUTPUT_STRIP_TRAILING_WHITESPACE)
+    OUTPUT_VARIABLE _path
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
   if(NOT _path)
-    message(FATAL_ERROR "xsigma_add_bindings: IMPORTS ${package}: no installed Python package "
-                        "of that name ships an api.json (looked with ${Python3_EXECUTABLE})")
+    message(
+      FATAL_ERROR
+        "xsigma_add_bindings: IMPORTS ${package}: no installed Python package "
+        "of that name ships an api.json (looked with ${Python3_EXECUTABLE})"
+    )
   endif()
   set(${out_var} "${_path}" PARENT_SCOPE)
 endfunction()
 
-# The shared libraries that api.json files say other packages ship: a list of <name>=<package>.
+# The shared libraries that api.json files say other packages ship: a list of
+# <name>=<package>.
 function(_xsigma_bind_shipped out_var)
   set(_all)
   foreach(_json IN LISTS ARGN)
@@ -122,10 +136,12 @@ function(_xsigma_bind_shipped out_var)
   set(${out_var} "${_all}" PARENT_SCOPE)
 endfunction()
 
-# Adds the library targets that <target> links to, and itself, to the global property <found>,
-# dependencies first.
+# Adds the library targets that <target> links to, and itself, to the global
+# property <found>, dependencies first.
 function(_xsigma_bind_walk target found)
-  if(target MATCHES "^\\$<(LINK_ONLY|BUILD_INTERFACE|BUILD_LOCAL_INTERFACE):(.+)>$")
+  if(target MATCHES
+     "^\\$<(LINK_ONLY|BUILD_INTERFACE|BUILD_LOCAL_INTERFACE):(.+)>$"
+  )
     set(target "${CMAKE_MATCH_2}")
   endif()
   if(NOT TARGET "${target}")
@@ -153,8 +169,8 @@ function(_xsigma_bind_walk target found)
   set_property(GLOBAL APPEND PROPERTY ${found} ${target})
 endfunction()
 
-# Sorts the shared libraries that <target> needs: _own, which its package ships, and _others, a
-# list of <name>=<package>, which packages it imports ship.
+# Sorts the shared libraries that <target> needs: _own, which its package ships,
+# and _others, a list of <name>=<package>, which packages it imports ship.
 function(_xsigma_bind_libraries target)
   _xsigma_bind_shipped(_others ${ARGN})
   set_property(GLOBAL PROPERTY _XSIGMA_BIND_WALK)
@@ -170,13 +186,18 @@ function(_xsigma_bind_libraries target)
     list(FILTER _package INCLUDE REGEX "^${_name}=")
     string(REGEX REPLACE "^.*=" "" _package "${_package}")
     if(_package AND _kind STREQUAL "STATIC_LIBRARY")
-      message(WARNING "xsigma_add_bindings(${target}): ${_lib} is static here, but the package "
-                      "${_package} ships it as a shared library. Their global state will not be "
-                      "shared; build ${_lib} as a shared library here too")
+      message(
+        WARNING
+          "xsigma_add_bindings(${target}): ${_lib} is static here, but the package "
+          "${_package} ships it as a shared library. Their global state will not be "
+          "shared; build ${_lib} as a shared library here too"
+      )
     elseif(_kind STREQUAL "SHARED_LIBRARY" AND NOT _package)
       if(_is_imported)
         if(XSB_INSTALL)
-          message("  Not in the package  : ${_lib}, a shared library from elsewhere")
+          message(
+            "  Not in the package  : ${_lib}, a shared library from elsewhere"
+          )
         endif()
       else()
         list(APPEND _own ${_lib})
@@ -187,12 +208,13 @@ function(_xsigma_bind_libraries target)
   set(_others "${_others}" PARENT_SCOPE)
 endfunction()
 
-# Makes ${_own} and the module <module> find each other, and the libraries in ${_others}, when
-# they are moved together. <root>: path from the module to the directory of the packages, or
-# empty when all packages share one directory.
+# Makes ${_own} and the module <module> find each other, and the libraries in
+# ${_others}, when they are moved together. <root>: path from the module to the
+# directory of the packages, or empty when all packages share one directory.
 function(_xsigma_bind_rpath module root)
   if(WIN32)
-    return()  # the directory of the module is searched, then the libraries already loaded
+    return() # the directory of the module is searched, then the libraries
+             # already loaded
   endif()
   set(_origin "$ORIGIN")
   if(APPLE)
@@ -208,9 +230,13 @@ function(_xsigma_bind_rpath module root)
     list(REMOVE_DUPLICATES _paths)
   endif()
   if(_own OR _others)
-    set_property(TARGET ${module} ${_own} APPEND PROPERTY INSTALL_RPATH "${_paths}")
+    set_property(
+      TARGET ${module} ${_own} APPEND PROPERTY INSTALL_RPATH "${_paths}"
+    )
     # The jar is made from files of the build tree.
-    set_property(TARGET ${module} ${_own} APPEND PROPERTY BUILD_RPATH "${_origin}")
+    set_property(
+      TARGET ${module} ${_own} APPEND PROPERTY BUILD_RPATH "${_origin}"
+    )
   endif()
 endfunction()
 
@@ -221,15 +247,28 @@ function(_xsigma_bind_copy_dlls module)
     foreach(_lib IN LISTS _own)
       list(APPEND _files "$<TARGET_FILE:${_lib}>")
     endforeach()
-    add_custom_command(TARGET ${module} POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_files} "$<TARGET_FILE_DIR:${module}>"
-      VERBATIM)
+    add_custom_command(
+      TARGET ${module}
+      POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_files}
+              "$<TARGET_FILE_DIR:${module}>"
+      VERBATIM
+    )
   endif()
 endfunction()
 
 function(xsigma_add_bindings target)
-  set(_one PREFIX NAMESPACE PACKAGE MODULE EXCEL_PREFIX VERSION EXTENSIONS_DIR TEMPLATES_DIR
-           OUTPUT_DIR)
+  set(_one
+      PREFIX
+      NAMESPACE
+      PACKAGE
+      MODULE
+      EXCEL_PREFIX
+      VERSION
+      EXTENSIONS_DIR
+      TEMPLATES_DIR
+      OUTPUT_DIR
+  )
   set(_multi LANGUAGES INCLUDE_DIR HEADERS IMPORTS IMPORT_JARS)
   cmake_parse_arguments(XSB "INSTALL" "${_one}" "${_multi}" ${ARGN})
   if(NOT TARGET ${target})
@@ -258,10 +297,14 @@ function(xsigma_add_bindings target)
   if(NOT XSB_VERSION AND PROJECT_VERSION)
     set(XSB_VERSION "${PROJECT_VERSION}")
   endif()
-  if(NOT XSB_EXTENSIONS_DIR AND IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bindings/extensions")
+  if(NOT XSB_EXTENSIONS_DIR
+     AND IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bindings/extensions"
+  )
     set(XSB_EXTENSIONS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bindings/extensions")
   endif()
-  if(NOT XSB_TEMPLATES_DIR AND IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/bindings/templates")
+  if(NOT XSB_TEMPLATES_DIR AND IS_DIRECTORY
+                               "${CMAKE_CURRENT_SOURCE_DIR}/bindings/templates"
+  )
     set(XSB_TEMPLATES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/bindings/templates")
   endif()
   if(NOT XSB_OUTPUT_DIR)
@@ -280,21 +323,34 @@ function(xsigma_add_bindings target)
     endforeach()
     set(_header_args --headers ${_headers})
   else()
-    # The generator finds the same headers itself and parses the annotated ones; the
-    # list here is for dependency tracking.
+    # The generator finds the same headers itself and parses the annotated ones;
+    # the list here is for dependency tracking.
     foreach(_dir IN LISTS XSB_INCLUDE_DIR)
-      file(GLOB_RECURSE _found CONFIGURE_DEPENDS "${_dir}/*.h" "${_dir}/*.hpp" "${_dir}/*.hh"
-           "${_dir}/*.hxx")
+      file(
+        GLOB_RECURSE
+        _found
+        CONFIGURE_DEPENDS
+        "${_dir}/*.h"
+        "${_dir}/*.hpp"
+        "${_dir}/*.hh"
+        "${_dir}/*.hxx"
+      )
       list(APPEND _headers ${_found})
     endforeach()
   endif()
   list(SORT _headers)
 
   _xsigma_bind_command(_xsb)
-  file(GLOB_RECURSE _generator_sources CONFIGURE_DEPENDS
-       "${_XSIGMA_BIND_PACKAGE_DIR}/*.py" "${_XSIGMA_BIND_PACKAGE_DIR}/*.j2"
-       "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.h" "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.java"
-       "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.cpp")
+  file(
+    GLOB_RECURSE
+    _generator_sources
+    CONFIGURE_DEPENDS
+    "${_XSIGMA_BIND_PACKAGE_DIR}/*.py"
+    "${_XSIGMA_BIND_PACKAGE_DIR}/*.j2"
+    "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.h"
+    "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.java"
+    "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.cpp"
+  )
 
   set(_include_args)
   foreach(_dir IN LISTS XSB_INCLUDE_DIR)
@@ -317,13 +373,17 @@ function(xsigma_add_bindings target)
     list(APPEND _library_args "--library=${_lib}")
     list(APPEND _shipped "${_lib}=${XSB_PACKAGE}")
   endforeach()
-  set_property(GLOBAL PROPERTY "_XSIGMA_BIND_SHIPPED_${XSB_OUTPUT_DIR}/api.json" "${_shipped}")
+  set_property(
+    GLOBAL PROPERTY "_XSIGMA_BIND_SHIPPED_${XSB_OUTPUT_DIR}/api.json"
+                    "${_shipped}"
+  )
 
-  # Same include paths and defines as the real build, for every generator (Ninja,
-  # Makefiles, Xcode, Visual Studio). Transitive usage requirements are included.
+  # Same include paths and defines as the real build, for every generator
+  # (Ninja, Makefiles, Xcode, Visual Studio). Transitive usage requirements are
+  # included.
   set(_flags "${XSB_OUTPUT_DIR}/flags-$<CONFIG>.rsp")
-  # INTERFACE and imported libraries are not compiled here, so only their INTERFACE_*
-  # properties are set.
+  # INTERFACE and imported libraries are not compiled here, so only their
+  # INTERFACE_* properties are set.
   get_target_property(_type ${target} TYPE)
   get_target_property(_imported ${target} IMPORTED)
   set(_scope "")
@@ -332,8 +392,12 @@ function(xsigma_add_bindings target)
   endif()
   set(_inc "$<TARGET_PROPERTY:${target},${_scope}INCLUDE_DIRECTORIES>")
   set(_def "$<TARGET_PROPERTY:${target},${_scope}COMPILE_DEFINITIONS>")
-  file(GENERATE OUTPUT "${_flags}" CONTENT
-       "$<$<BOOL:${_inc}>:-I$<JOIN:${_inc},\n-I>\n>$<$<BOOL:${_def}>:-D$<JOIN:${_def},\n-D>\n>")
+  file(
+    GENERATE
+    OUTPUT "${_flags}"
+    CONTENT
+      "$<$<BOOL:${_inc}>:-I$<JOIN:${_inc},\n-I>\n>$<$<BOOL:${_def}>:-D$<JOIN:${_def},\n-D>\n>"
+  )
   get_target_property(_std ${target} CXX_STANDARD)
   if(NOT _std)
     set(_std 20)
@@ -343,20 +407,24 @@ function(xsigma_add_bindings target)
   string(REPLACE ";" "," _langs_csv "${XSB_LANGUAGES}")
   add_custom_command(
     OUTPUT "${_api_json}"
-    # "--opt=value" keeps empty values (VERBATIM drops empty separate arguments).
-    COMMAND ${_xsb} parse "--module=${XSB_MODULE}" "--prefix=${XSB_PREFIX}"
-            "--namespace=${XSB_NAMESPACE}" "--package=${XSB_PACKAGE}"
-            "--excel-prefix=${XSB_EXCEL_PREFIX}" "--version=${XSB_VERSION}"
-            ${_include_args} ${_header_args} "--flags-file=${_flags}"
-            "--std=c++${_std}" ${_import_args} ${_library_args} "--languages=${_langs_csv}"
-            "--out=${_api_json}"
+    # "--opt=value" keeps empty values (VERBATIM drops empty separate
+    # arguments).
+    COMMAND
+      ${_xsb} parse "--module=${XSB_MODULE}" "--prefix=${XSB_PREFIX}"
+      "--namespace=${XSB_NAMESPACE}" "--package=${XSB_PACKAGE}"
+      "--excel-prefix=${XSB_EXCEL_PREFIX}" "--version=${XSB_VERSION}"
+      ${_include_args} ${_header_args} "--flags-file=${_flags}"
+      "--std=c++${_std}" ${_import_args} ${_library_args}
+      "--languages=${_langs_csv}" "--out=${_api_json}"
     DEPENDS ${_headers} ${_generator_sources} ${_imports} "${_flags}"
     COMMENT "XsigmaBind: parsing ${XSB_MODULE} headers"
-    VERBATIM COMMAND_EXPAND_LISTS)
+    VERBATIM COMMAND_EXPAND_LISTS
+  )
   add_custom_target(${target}_bindings_model DEPENDS "${_api_json}")
   set(${target}_API_JSON "${_api_json}" PARENT_SCOPE)
 
-  # One package directory per configuration, so a Debug build never replaces Release.
+  # One package directory per configuration, so a Debug build never replaces
+  # Release.
   set(_python_dir "${XSB_OUTPUT_DIR}/python")
   set(_capi_dir "${XSB_OUTPUT_DIR}/capi")
   set(_java_dir "${XSB_OUTPUT_DIR}/java")
@@ -386,10 +454,15 @@ function(xsigma_add_bindings target)
       _xsigma_bind_excel(${target})
       set(${target}_XLL "${_excel_dir}/${_module_id}.xll" PARENT_SCOPE)
     elseif(_lang STREQUAL "csharp")
-      message(FATAL_ERROR "xsigma_add_bindings(${target}): the csharp backend is not "
-                          "implemented yet; use python, capi, java or excel")
+      message(
+        FATAL_ERROR "xsigma_add_bindings(${target}): the csharp backend is not "
+                    "implemented yet; use python, capi, java or excel"
+      )
     else()
-      message(FATAL_ERROR "xsigma_add_bindings(${target}): unknown language '${_lang}'")
+      message(
+        FATAL_ERROR
+          "xsigma_add_bindings(${target}): unknown language '${_lang}'"
+      )
     endif()
   endforeach()
 
@@ -397,21 +470,30 @@ function(xsigma_add_bindings target)
   message("  Binding languages   : ${XSB_LANGUAGES}")
 endfunction()
 
-# Adds the command that generates one language into ${_out}; sets _sources (its .cpp files).
+# Adds the command that generates one language into ${_out}; sets _sources (its
+# .cpp files).
 macro(_xsigma_bind_generate _language _out)
   set(_ext_args)
   set(_ext_files)
   if(XSB_EXTENSIONS_DIR)
     set(_ext_args --extensions "${XSB_EXTENSIONS_DIR}")
-    file(GLOB _ext_files CONFIGURE_DEPENDS "${XSB_EXTENSIONS_DIR}/${_language}/*")
+    file(GLOB _ext_files CONFIGURE_DEPENDS
+         "${XSB_EXTENSIONS_DIR}/${_language}/*"
+    )
   endif()
   execute_process(
-    COMMAND ${_xsb} outputs --lang ${_language} --module "${XSB_MODULE}"
-            --package "${XSB_PACKAGE}" ${_include_args} ${_header_args} ${_ext_args}
-    OUTPUT_VARIABLE _rel_outputs RESULT_VARIABLE _rc ERROR_VARIABLE _err
-    OUTPUT_STRIP_TRAILING_WHITESPACE)
+    COMMAND
+      ${_xsb} outputs --lang ${_language} --module "${XSB_MODULE}" --package
+      "${XSB_PACKAGE}" ${_include_args} ${_header_args} ${_ext_args}
+    OUTPUT_VARIABLE _rel_outputs
+    RESULT_VARIABLE _rc
+    ERROR_VARIABLE _err
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
   if(NOT _rc EQUAL 0)
-    message(FATAL_ERROR "XsigmaBind: listing ${_language} outputs failed:\n${_err}")
+    message(
+      FATAL_ERROR "XsigmaBind: listing ${_language} outputs failed:\n${_err}"
+    )
   endif()
   string(REPLACE "\n" ";" _rel_outputs "${_rel_outputs}")
   set(_outputs)
@@ -428,11 +510,12 @@ macro(_xsigma_bind_generate _language _out)
   endif()
   add_custom_command(
     OUTPUT ${_outputs}
-    COMMAND ${_xsb} generate --model "${_api_json}" --lang ${_language} --out "${_out}"
-            ${_import_args} ${_ext_args} ${_tmpl_args}
+    COMMAND ${_xsb} generate --model "${_api_json}" --lang ${_language} --out
+            "${_out}" ${_import_args} ${_ext_args} ${_tmpl_args}
     DEPENDS "${_api_json}" ${_ext_files} ${_generator_sources}
     COMMENT "XsigmaBind: generating ${_language} bindings for ${XSB_MODULE}"
-    VERBATIM COMMAND_EXPAND_LISTS)
+    VERBATIM COMMAND_EXPAND_LISTS
+  )
 endmacro()
 
 # C ABI: one shared library ${target}_capi and its C headers.
@@ -440,29 +523,47 @@ macro(_xsigma_bind_capi target)
   set(_capi_out "${XSB_OUTPUT_DIR}/c")
   _xsigma_bind_generate(capi "${_capi_out}")
   add_library(${target}_capi SHARED ${_sources})
-  set_target_properties(${target}_capi PROPERTIES
-    OUTPUT_NAME "${_module_id}_capi"
-    LIBRARY_OUTPUT_DIRECTORY "$<1:${_capi_dir}>"
-    RUNTIME_OUTPUT_DIRECTORY "$<1:${_capi_dir}>"
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON)
+  set_target_properties(
+    ${target}_capi
+    PROPERTIES OUTPUT_NAME "${_module_id}_capi"
+               LIBRARY_OUTPUT_DIRECTORY "$<1:${_capi_dir}>"
+               RUNTIME_OUTPUT_DIRECTORY "$<1:${_capi_dir}>"
+               CXX_VISIBILITY_PRESET hidden
+               VISIBILITY_INLINES_HIDDEN ON
+  )
   target_compile_features(${target}_capi PRIVATE cxx_std_${_std})
-  target_include_directories(${target}_capi
-    PRIVATE "${_capi_out}/cpp" ${XSB_INCLUDE_DIR}
-    PUBLIC "$<BUILD_INTERFACE:${_capi_out}/include>")
+  target_include_directories(
+    ${target}_capi PRIVATE "${_capi_out}/cpp" ${XSB_INCLUDE_DIR}
+    PUBLIC "$<BUILD_INTERFACE:${_capi_out}/include>"
+  )
   target_link_libraries(${target}_capi PRIVATE ${target})
   _xsigma_bind_rpath(${target}_capi "")
   _xsigma_bind_copy_dlls(${target}_capi)
   if(XSB_INSTALL)
     if(_own)
-      install(TARGETS ${_own} COMPONENT capi
-              LIBRARY DESTINATION lib NAMELINK_SKIP RUNTIME DESTINATION bin)
+      install(
+        TARGETS ${_own}
+        COMPONENT capi
+        LIBRARY DESTINATION lib NAMELINK_SKIP
+        RUNTIME DESTINATION bin
+      )
     endif()
-    install(TARGETS ${target}_capi COMPONENT capi
-            LIBRARY DESTINATION lib RUNTIME DESTINATION bin ARCHIVE DESTINATION lib)
-    install(DIRECTORY "${_capi_out}/include/" DESTINATION include COMPONENT capi)
-    install(FILES "${_api_json}" DESTINATION include COMPONENT capi
-            RENAME "${_module_id}.api.json")
+    install(
+      TARGETS ${target}_capi
+      COMPONENT capi
+      LIBRARY DESTINATION lib
+      RUNTIME DESTINATION bin
+      ARCHIVE DESTINATION lib
+    )
+    install(DIRECTORY "${_capi_out}/include/" DESTINATION include
+            COMPONENT capi
+    )
+    install(
+      FILES "${_api_json}"
+      DESTINATION include
+      COMPONENT capi
+      RENAME "${_module_id}.api.json"
+    )
   endif()
 endmacro()
 
@@ -472,8 +573,8 @@ macro(_xsigma_bind_java target)
   if(NOT TARGET ${target}_capi)
     _xsigma_bind_capi(${target})
   endif()
-  # java.lang.foreign is final since 22. In 21 it is a preview feature, and the jar then runs
-  # on Java 21 only.
+  # java.lang.foreign is final since 22. In 21 it is a preview feature, and the
+  # jar then runs on Java 21 only.
   set(_java_args --release 22)
   if(Java_VERSION_MAJOR EQUAL 21)
     set(_java_args --release 21 --enable-preview)
@@ -482,11 +583,16 @@ macro(_xsigma_bind_java target)
   _xsigma_bind_generate(java "${_java_out}")
   set(_java_extensions)
   if(XSB_EXTENSIONS_DIR)
-    file(GLOB _java_extensions CONFIGURE_DEPENDS "${XSB_EXTENSIONS_DIR}/java/*.java")
+    file(GLOB _java_extensions CONFIGURE_DEPENDS
+         "${XSB_EXTENSIONS_DIR}/java/*.java"
+    )
   endif()
   set(_classpath)
   if(XSB_IMPORT_JARS)
-    set(_classpath -cp "$<JOIN:${XSB_IMPORT_JARS},$<IF:$<PLATFORM_ID:Windows>,$<SEMICOLON>,:>>")
+    set(_classpath
+        -cp
+        "$<JOIN:${XSB_IMPORT_JARS},$<IF:$<PLATFORM_ID:Windows>,$<SEMICOLON>,:>>"
+    )
   endif()
   # Same names as Library.platform() in the Java runtime.
   set(_arch "${CMAKE_SYSTEM_PROCESSOR}")
@@ -496,11 +602,15 @@ macro(_xsigma_bind_java target)
   string(TOLOWER "${_arch}" _arch)
   string(REGEX REPLACE "^(aarch64|arm64)$" "arm64" _arch "${_arch}")
   string(REGEX REPLACE "^(amd64|x86_64)$" "x86_64" _arch "${_arch}")
-  set(_platform "$<IF:$<PLATFORM_ID:Darwin>,macos,$<IF:$<PLATFORM_ID:Windows>,windows,linux>>")
+  set(_platform
+      "$<IF:$<PLATFORM_ID:Darwin>,macos,$<IF:$<PLATFORM_ID:Windows>,windows,linux>>"
+  )
   set(_classes "${_java_dir}/classes")
   set(_jar "${_java_dir}/${_module_id}.jar")
-  file(WRITE "${XSB_OUTPUT_DIR}/manifest.txt"
-       "Enable-Native-Access: ALL-UNNAMED\nImplementation-Version: ${XSB_VERSION}\n")
+  file(
+    WRITE "${XSB_OUTPUT_DIR}/manifest.txt"
+    "Enable-Native-Access: ALL-UNNAMED\nImplementation-Version: ${XSB_VERSION}\n"
+  )
   # The shared libraries the C ABI library needs, in the order to load them.
   set(_native "$<TARGET_FILE:${target}_capi>")
   set(_names)
@@ -508,7 +618,7 @@ macro(_xsigma_bind_java target)
     if(WIN32)
       list(APPEND _native "$<TARGET_FILE:${_lib}>")
       string(APPEND _names "$<TARGET_FILE_NAME:${_lib}>\n")
-    else()  # under the name that the dynamic linker looks for
+    else() # under the name that the dynamic linker looks for
       list(APPEND _native "$<TARGET_SONAME_FILE:${_lib}>")
       string(APPEND _names "$<TARGET_SONAME_FILE_NAME:${_lib}>\n")
     endif()
@@ -519,63 +629,91 @@ macro(_xsigma_bind_java target)
   add_custom_command(
     OUTPUT "${_jar}"
     COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_classes}"
-    COMMAND "${Java_JAVAC_EXECUTABLE}" ${_java_args} -encoding UTF-8 -Xlint:-options,-preview
-            ${_classpath} -d "${_classes}" @sources.txt ${_java_extensions}
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_classes}/native/${_platform}-${_arch}"
+    COMMAND
+      "${Java_JAVAC_EXECUTABLE}" ${_java_args} -encoding UTF-8
+      -Xlint:-options,-preview ${_classpath} -d "${_classes}" @sources.txt
+      ${_java_extensions}
+    COMMAND "${CMAKE_COMMAND}" -E make_directory
+            "${_classes}/native/${_platform}-${_arch}"
     COMMAND "${CMAKE_COMMAND}" -E copy ${_native}
             "${_classes}/native/${_platform}-${_arch}/"
-    COMMAND "${Java_JAR_EXECUTABLE}" --create --file "${_jar}"
-            --manifest "${XSB_OUTPUT_DIR}/manifest.txt" -C "${_classes}" .
-    DEPENDS ${_outputs} ${_java_extensions} ${XSB_IMPORT_JARS} ${target}_capi ${_own}
+    COMMAND "${Java_JAR_EXECUTABLE}" --create --file "${_jar}" --manifest
+            "${XSB_OUTPUT_DIR}/manifest.txt" -C "${_classes}" .
+    DEPENDS ${_outputs} ${_java_extensions} ${XSB_IMPORT_JARS} ${target}_capi
+            ${_own}
     WORKING_DIRECTORY "${_java_out}"
     COMMENT "XsigmaBind: building the Java archive of ${XSB_MODULE}"
-    VERBATIM COMMAND_EXPAND_LISTS)
+    VERBATIM COMMAND_EXPAND_LISTS
+  )
   add_custom_target(${target}_java ALL DEPENDS "${_jar}")
   if(XSB_INSTALL)
     install(FILES "${_jar}" DESTINATION java COMPONENT java)
-    install(FILES "${_api_json}" DESTINATION java COMPONENT java RENAME "${_module_id}.api.json")
+    install(
+      FILES "${_api_json}"
+      DESTINATION java
+      COMPONENT java
+      RENAME "${_module_id}.api.json"
+    )
   endif()
 endmacro()
 
-# Excel: the add-in ${_excel_dir}/<module>.xll. Other systems than Windows can build and test
-# it, but only Excel for Windows loads it.
+# Excel: the add-in ${_excel_dir}/<module>.xll. Other systems than Windows can
+# build and test it, but only Excel for Windows loads it.
 macro(_xsigma_bind_excel target)
   if(WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "xsigma_add_bindings(${target}): Excel add-ins are 64-bit only")
+    message(
+      FATAL_ERROR
+        "xsigma_add_bindings(${target}): Excel add-ins are 64-bit only"
+    )
   endif()
   set(_excel_out "${XSB_OUTPUT_DIR}/xl")
   _xsigma_bind_generate(excel "${_excel_out}")
   add_library(${target}_excel MODULE ${_sources})
-  set_target_properties(${target}_excel PROPERTIES
-    OUTPUT_NAME "${_module_id}"
-    PREFIX ""
-    SUFFIX ".xll"
-    LIBRARY_OUTPUT_DIRECTORY "$<1:${_excel_dir}>"
-    # Windows writes <name>.lib next to the target: not where a static library of that name is.
-    ARCHIVE_OUTPUT_DIRECTORY "$<1:${_excel_dir}>"
-    CXX_VISIBILITY_PRESET hidden
-    VISIBILITY_INLINES_HIDDEN ON)
+  set_target_properties(
+    ${target}_excel
+    PROPERTIES OUTPUT_NAME "${_module_id}"
+               PREFIX ""
+               SUFFIX ".xll"
+               LIBRARY_OUTPUT_DIRECTORY "$<1:${_excel_dir}>"
+               # Windows writes <name>.lib next to the target: not where a
+               # static library of that name is.
+               ARCHIVE_OUTPUT_DIRECTORY "$<1:${_excel_dir}>"
+               CXX_VISIBILITY_PRESET hidden
+               VISIBILITY_INLINES_HIDDEN ON
+  )
   target_compile_features(${target}_excel PRIVATE cxx_std_${_std})
-  target_compile_options(${target}_excel PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-  target_include_directories(${target}_excel PRIVATE "${_excel_out}/cpp" ${XSB_INCLUDE_DIR})
+  target_compile_options(
+    ${target}_excel PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
+  )
+  target_include_directories(
+    ${target}_excel PRIVATE "${_excel_out}/cpp" ${XSB_INCLUDE_DIR}
+  )
   target_link_libraries(${target}_excel PRIVATE ${target})
   if(XSB_INSTALL)
     if(_own OR _others)
-      message(FATAL_ERROR "xsigma_add_bindings(${target}): an Excel add-in is a single file, so "
-                          "it needs static libraries, but ${_own}${_others} is shared; configure "
-                          "a build for excel alone with BUILD_SHARED_LIBS=OFF")
+      message(
+        FATAL_ERROR
+          "xsigma_add_bindings(${target}): an Excel add-in is a single file, so "
+          "it needs static libraries, but ${_own}${_others} is shared; configure "
+          "a build for excel alone with BUILD_SHARED_LIBS=OFF"
+      )
     endif()
     install(TARGETS ${target}_excel LIBRARY DESTINATION excel COMPONENT excel)
   endif()
 endmacro()
 
-# Python backend: generated sources -> pybind11 module in ${_python_dir}/<package>.
+# Python backend: generated sources -> pybind11 module in
+# ${_python_dir}/<package>.
 macro(_xsigma_bind_python target)
   if(NOT TARGET pybind11::module)
     if(NOT pybind11_DIR)
-      execute_process(COMMAND "${Python3_EXECUTABLE}" -m pybind11 --cmakedir
-                      OUTPUT_VARIABLE _pybind11_dir OUTPUT_STRIP_TRAILING_WHITESPACE
-                      RESULT_VARIABLE _pybind11_rc ERROR_QUIET)
+      execute_process(
+        COMMAND "${Python3_EXECUTABLE}" -m pybind11 --cmakedir
+        OUTPUT_VARIABLE _pybind11_dir
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        RESULT_VARIABLE _pybind11_rc
+        ERROR_QUIET
+      )
       if(_pybind11_rc EQUAL 0)
         set(pybind11_DIR "${_pybind11_dir}")
       endif()
@@ -595,28 +733,43 @@ macro(_xsigma_bind_python target)
   string(REPLACE "." "/" _pkg_path "${XSB_PACKAGE}")
   set(_pkg_dir "${_python_dir}/${_pkg_path}")
   pybind11_add_module(${target}_python MODULE ${_sources} ${_ext_cpp})
-  set_target_properties(${target}_python PROPERTIES
-    OUTPUT_NAME "_${_module_id}"
-    LIBRARY_OUTPUT_DIRECTORY "$<1:${_pkg_dir}>"
-    CXX_VISIBILITY_PRESET hidden)
+  set_target_properties(
+    ${target}_python
+    PROPERTIES OUTPUT_NAME "_${_module_id}" LIBRARY_OUTPUT_DIRECTORY
+                                            "$<1:${_pkg_dir}>"
+               CXX_VISIBILITY_PRESET hidden
+  )
   target_compile_features(${target}_python PRIVATE cxx_std_${_std})
-  target_include_directories(${target}_python PRIVATE "${_py_out}/cpp" ${XSB_INCLUDE_DIR})
+  target_include_directories(
+    ${target}_python PRIVATE "${_py_out}/cpp" ${XSB_INCLUDE_DIR}
+  )
   target_link_libraries(${target}_python PRIVATE ${target})
   string(REGEX REPLACE "[^/]+" ".." _to_site "${_pkg_path}")
   _xsigma_bind_rpath(${target}_python "${_to_site}")
   _xsigma_bind_copy_dlls(${target}_python)
   # Copy the pure-Python package files next to the extension module.
-  add_custom_command(TARGET ${target}_python POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_py_out}/python" "${_python_dir}"
-    VERBATIM)
+  add_custom_command(
+    TARGET ${target}_python
+    POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_py_out}/python"
+            "${_python_dir}"
+    VERBATIM
+  )
   if(XSB_INSTALL)
     if(_own)
-      install(TARGETS ${_own} COMPONENT python
-              LIBRARY DESTINATION "${_pkg_path}" NAMELINK_SKIP RUNTIME DESTINATION "${_pkg_path}")
+      install(
+        TARGETS ${_own}
+        COMPONENT python
+        LIBRARY DESTINATION "${_pkg_path}" NAMELINK_SKIP
+        RUNTIME DESTINATION "${_pkg_path}"
+      )
     endif()
-    install(TARGETS ${target}_python LIBRARY DESTINATION "${_pkg_path}" COMPONENT python)
-    install(DIRECTORY "${_py_out}/python/${_pkg_path}/" DESTINATION "${_pkg_path}"
-            COMPONENT python)
+    install(TARGETS ${target}_python LIBRARY DESTINATION "${_pkg_path}"
+                                             COMPONENT python
+    )
+    install(DIRECTORY "${_py_out}/python/${_pkg_path}/"
+            DESTINATION "${_pkg_path}" COMPONENT python
+    )
     # Packages that use this library's types import its model.
     install(FILES "${_api_json}" DESTINATION "${_pkg_path}" COMPONENT python)
   endif()
@@ -624,24 +777,35 @@ endmacro()
 
 function(xsigma_add_python_interpreter name)
   if(NOT ARGN)
-    message(FATAL_ERROR "xsigma_add_python_interpreter(${name}): no targets given")
+    message(
+      FATAL_ERROR "xsigma_add_python_interpreter(${name}): no targets given"
+    )
   endif()
   set(_dirs)
   foreach(_target IN LISTS ARGN)
     if(NOT TARGET ${_target}_python OR NOT ${_target}_PYTHON_DIR)
-      message(FATAL_ERROR "xsigma_add_python_interpreter(${name}): ${_target} has no Python "
-                          "bindings here; call xsigma_add_bindings(${_target} ...) first")
+      message(
+        FATAL_ERROR
+          "xsigma_add_python_interpreter(${name}): ${_target} has no Python "
+          "bindings here; call xsigma_add_bindings(${_target} ...) first"
+      )
     endif()
     list(APPEND _dirs "${${_target}_PYTHON_DIR}")
   endforeach()
 
-  # Separate from the modules' requirements: the Pythons that wheels are built with have no
-  # libpython. A static one lacks symbols that other extension modules need.
-  find_package(Python3 QUIET COMPONENTS Interpreter Development.Module Development.Embed)
+  # Separate from the modules' requirements: the Pythons that wheels are built
+  # with have no libpython. A static one lacks symbols that other extension
+  # modules need.
+  find_package(
+    Python3 QUIET COMPONENTS Interpreter Development.Module Development.Embed
+  )
   if(NOT TARGET Python3::Python OR "${Python3_LIBRARIES}" MATCHES "\\.a(;|$)")
-    message(WARNING "xsigma_add_python_interpreter(${name}): not added, because "
-                    "${Python3_EXECUTABLE} has no shared libpython (Debian and Ubuntu: install "
-                    "python3-dev; pyenv: build with PYTHON_CONFIGURE_OPTS=--enable-shared)")
+    message(
+      WARNING
+        "xsigma_add_python_interpreter(${name}): not added, because "
+        "${Python3_EXECUTABLE} has no shared libpython (Debian and Ubuntu: install "
+        "python3-dev; pyenv: build with PYTHON_CONFIGURE_OPTS=--enable-shared)"
+    )
     return()
   endif()
 
@@ -650,8 +814,8 @@ function(xsigma_add_python_interpreter name)
   set(_separator ":")
   set(_python "${Python3_EXECUTABLE}")
   if(WIN32)
-    # Python takes a program name without a backslash for a bare name: it would look next to
-    # ${name} instead, and find no installed packages.
+    # Python takes a program name without a backslash for a bare name: it would
+    # look next to ${name} instead, and find no installed packages.
     string(REPLACE "/" "\\" _python "${_python}")
     set(_wide "L")
     set(_char "wchar_t")
@@ -659,15 +823,22 @@ function(xsigma_add_python_interpreter name)
   endif()
   set(_generated "${CMAKE_CURRENT_BINARY_DIR}/${name}_interpreter/$<CONFIG>")
   list(JOIN _dirs "${_separator}" _dirs)
-  file(GENERATE OUTPUT "${_generated}/interpreter_paths.h" CONTENT
-"// Generated by XsigmaBind. Do not edit.
+  file(
+    GENERATE
+    OUTPUT "${_generated}/interpreter_paths.h"
+    CONTENT
+      "// Generated by XsigmaBind. Do not edit.
 #pragma once
 static const ${_char}* const xsb_python = ${_wide}R\"xsb(${_python})xsb\";
 static const ${_char}* const xsb_modules = ${_wide}R\"xsb(${_dirs})xsb\";
-")
+"
+  )
 
-  add_executable(${name} "${_XSIGMA_BIND_PACKAGE_DIR}/backends/python/runtime/interpreter.cpp")
-  set_target_properties(${name} PROPERTIES ENABLE_EXPORTS ON)  # python_stack()
+  add_executable(
+    ${name}
+    "${_XSIGMA_BIND_PACKAGE_DIR}/backends/python/runtime/interpreter.cpp"
+  )
+  set_target_properties(${name} PROPERTIES ENABLE_EXPORTS ON) # python_stack()
   target_compile_features(${name} PRIVATE cxx_std_17)
   target_compile_options(${name} PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
   target_include_directories(${name} PRIVATE "${_generated}")
@@ -676,15 +847,22 @@ static const ${_char}* const xsb_modules = ${_wide}R\"xsb(${_dirs})xsb\";
     add_dependencies(${name} ${_target}_python)
   endforeach()
   if(WIN32)
-    # python3xx.dll is rarely on PATH; python3.dll is for modules that use the stable ABI.
-    get_filename_component(_dll_dir "${Python3_RUNTIME_LIBRARY_RELEASE}" DIRECTORY)
+    # python3xx.dll is rarely on PATH; python3.dll is for modules that use the
+    # stable ABI.
+    get_filename_component(
+      _dll_dir "${Python3_RUNTIME_LIBRARY_RELEASE}" DIRECTORY
+    )
     set(_dlls "$<TARGET_FILE:Python3::Python>")
     if(EXISTS "${_dll_dir}/python3.dll")
       list(APPEND _dlls "${_dll_dir}/python3.dll")
     endif()
-    add_custom_command(TARGET ${name} POST_BUILD
-      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_dlls} "$<TARGET_FILE_DIR:${name}>"
-      VERBATIM)
+    add_custom_command(
+      TARGET ${name}
+      POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_dlls}
+              "$<TARGET_FILE_DIR:${name}>"
+      VERBATIM
+    )
   endif()
   message("  Python interpreter  : ${name}")
 endfunction()

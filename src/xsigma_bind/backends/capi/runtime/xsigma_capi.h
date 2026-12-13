@@ -31,42 +31,48 @@
 #endif
 
 #ifdef __cplusplus
-extern "C" {
+extern "C"
+{
 #endif
 
 /* Changes whenever this file or the packing does; see <module>_capi_version(). */
 #define XSIGMA_CAPI_VERSION 2
 
-enum
-{
-    XSIGMA_OK               = 0,
-    XSIGMA_INVALID_ARGUMENT = 1, /* std::invalid_argument, domain_error, length_error, range_error */
-    XSIGMA_OUT_OF_RANGE     = 2, /* std::out_of_range */
-    XSIGMA_ERROR            = 3, /* any other exception */
-    XSIGMA_CALLBACK_FAILED  = 4, /* a callback returned an error */
-    XSIGMA_OVERFLOW         = 5, /* std::overflow_error */
-    XSIGMA_OUT_OF_MEMORY    = 6  /* std::bad_alloc */
-};
+    enum
+    {
+        XSIGMA_OK = 0,
+        XSIGMA_INVALID_ARGUMENT =
+            1, /* std::invalid_argument, domain_error, length_error, range_error */
+        XSIGMA_OUT_OF_RANGE    = 2, /* std::out_of_range */
+        XSIGMA_ERROR           = 3, /* any other exception */
+        XSIGMA_CALLBACK_FAILED = 4, /* a callback returned an error */
+        XSIGMA_OVERFLOW        = 5, /* std::overflow_error */
+        XSIGMA_OUT_OF_MEMORY   = 6  /* std::bad_alloc */
+    };
 
-/* A shared C++ object. Release each one exactly once. */
-typedef struct xsigma_object xsigma_object;
+    /* A shared C++ object. Release each one exactly once. */
+    typedef struct xsigma_object xsigma_object;
 
-/* Code of the caller that C++ may call: a function, or the overridden methods of an
- * EXTENSIBLE class. It may be called from any thread. */
-typedef struct xsigma_callback
-{
-    /* Identifies the caller's object; passed back unchanged. */
-    void* user;
-    /* Runs method number `method` (0 for a function). `*result` must be allocated with
-     * <module>_alloc: the packed result, or the UTF-8 error message when the returned
-     * status is not 0. */
-    int32_t (*invoke)(void* user, int32_t method, const uint8_t* args, int64_t args_size,
-        uint8_t** result, int64_t* result_size);
-    /* C++ keeps / no longer keeps `user`. Each retain is matched by one release. NULL if
-     * `user` outlives every use. */
-    void (*retain)(void* user);
-    void (*release)(void* user);
-} xsigma_callback;
+    /* Code of the caller that C++ may call: a function, or the overridden methods of an
+     * EXTENSIBLE class. It may be called from any thread. */
+    typedef struct xsigma_callback
+    {
+        /* Identifies the caller's object; passed back unchanged. */
+        void* user;
+        /* Runs method number `method` (0 for a function). `*result` must be allocated with
+         * <module>_alloc: the packed result, or the UTF-8 error message when the returned
+         * status is not 0. */
+        int32_t (*invoke)(void* user,
+            int32_t             method,
+            const uint8_t*      args,
+            int64_t             args_size,
+            uint8_t**           result,
+            int64_t*            result_size);
+        /* C++ keeps / no longer keeps `user`. Each retain is matched by one release. NULL if
+         * `user` outlives every use. */
+        void (*retain)(void* user);
+        void (*release)(void* user);
+    } xsigma_callback;
 
 #ifdef __cplusplus
 }

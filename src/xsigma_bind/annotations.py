@@ -16,8 +16,9 @@ from dataclasses import dataclass, field
 PREFIX = "xsigma:"
 
 #: Tags that take no value.
-FLAG_TAGS = frozenset({"expose", "hide", "property", "threadsafe", "extensible", "nullable",
-                       "kept"})
+FLAG_TAGS = frozenset(
+    {"expose", "hide", "property", "threadsafe", "extensible", "nullable", "kept"}
+)
 #: Tags written as ``tag=value``.
 VALUE_TAGS = frozenset({"name", "excel", "only", "value"})
 
@@ -51,7 +52,7 @@ def parse(strings: list[str]) -> Annotations:
     for raw in strings:
         if not raw.startswith(PREFIX):
             continue
-        body = raw[len(PREFIX):]
+        body = raw[len(PREFIX) :]
         tag, sep, value = body.partition("=")
         tag = tag.strip()
         value = value.strip().strip('"')
@@ -61,7 +62,9 @@ def parse(strings: list[str]) -> Annotations:
             setattr(ann, tag, True)
         elif tag in VALUE_TAGS:
             if not sep or not value:
-                ann.problems.append(f"'{PREFIX}{tag}' needs a value, e.g. '{PREFIX}{tag}=...'")
+                ann.problems.append(
+                    f"'{PREFIX}{tag}' needs a value, e.g. '{PREFIX}{tag}=...'"
+                )
                 continue
             if tag == "only":
                 langs = [lang.strip() for lang in value.split(",") if lang.strip()]
@@ -69,14 +72,16 @@ def parse(strings: list[str]) -> Annotations:
                 if unknown:
                     ann.problems.append(
                         f"unknown language(s) {', '.join(unknown)} in '{raw}'; "
-                        f"expected a subset of {', '.join(LANGUAGES)}")
+                        f"expected a subset of {', '.join(LANGUAGES)}"
+                    )
                 ann.only = [lang for lang in langs if lang in LANGUAGES]
             else:
                 setattr(ann, tag, value)
         else:
             ann.problems.append(
                 f"unknown annotation '{raw}'; known tags: "
-                + ", ".join(sorted(FLAG_TAGS | VALUE_TAGS)))
+                + ", ".join(sorted(FLAG_TAGS | VALUE_TAGS))
+            )
     if ann.expose and ann.hide:
         ann.problems.append("a declaration cannot be both EXPOSE and HIDE")
     return ann

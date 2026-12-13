@@ -51,8 +51,9 @@ class Backend(Protocol):
         """Files ``generate`` writes, known before parsing (for build-system rules)."""
         ...
 
-    def generate(self, module: Module, index: TypeIndex,
-                 options: GenerateOptions) -> list[GeneratedFile]: ...
+    def generate(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> list[GeneratedFile]: ...
 
 
 def write_files(out_dir: Path, files: list[GeneratedFile]) -> list[Path]:

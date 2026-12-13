@@ -16,8 +16,10 @@ def test_case_conversions() -> None:
 
 def test_enum_names() -> None:
     assert naming.enum_class_name("frequency_enum", set()) == "Frequency"
-    assert naming.enum_class_name("day_count_fraction_enum", {"DayCountFraction"}) == \
-        "DayCountFractionType"
+    assert (
+        naming.enum_class_name("day_count_fraction_enum", {"DayCountFraction"})
+        == "DayCountFractionType"
+    )
 
 
 def test_identifiers() -> None:

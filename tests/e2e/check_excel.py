@@ -3,7 +3,7 @@
 
 """Runs formulas of the built demo add-ins in a mock Excel.
 
-    python check_excel.py <demo.xll> <second.xll>
+python check_excel.py <demo.xll> <second.xll>
 """
 
 from __future__ import annotations
@@ -35,7 +35,9 @@ def check_registration() -> None:
     assert f["arguments"] == ["shape", "factor"] and f["category"] == "Demo"
     assert f["help"].startswith("Area multiplied by a factor")
     assert f["argument_help"][1].strip() == "(optional) Scale factor."
-    assert xl.functions["DEMO.SHAPE_REGISTRY.TOTAL_AREA_PARALLEL"]["types"].endswith("$")
+    assert xl.functions["DEMO.SHAPE_REGISTRY.TOTAL_AREA_PARALLEL"]["types"].endswith(
+        "$"
+    )
     assert not f["types"].endswith("$")  # only what is declared THREADSAFE
     assert "DEMO.APPLY_TWICE" not in xl.functions  # takes a function
     assert "DEMO.SHAPE.SET_COLOR" not in xl.functions  # changes an object
@@ -61,12 +63,17 @@ def check_objects() -> None:
     circle = call("DEMO.CIRCLE.NEW", 2.0, "green", cell=(1, 1))
     assert circle.startswith("circle:")
     assert call("DEMO.CIRCLE.RADIUS", circle) == 2.0
-    assert call("DEMO.SHAPE.COLOR", circle) == "GREEN"  # a circle where a shape is expected
+    assert (
+        call("DEMO.SHAPE.COLOR", circle) == "GREEN"
+    )  # a circle where a shape is expected
     area = call("DEMO.CIRCLE.AREA", circle)
     assert call("DEMO.SHAPE.SCALED_AREA", circle) == 2 * area
     assert call("DEMO.SHAPE.SCALED_AREA", circle, 3) == 3 * area
     unit = call("DEMO.CIRCLE.NEW", cell=(1, 2))  # every default
-    assert call("DEMO.CIRCLE.RADIUS", unit) == 1.0 and call("DEMO.SHAPE.COLOR", unit) == "BLUE"
+    assert (
+        call("DEMO.CIRCLE.RADIUS", unit) == 1.0
+        and call("DEMO.SHAPE.COLOR", unit) == "BLUE"
+    )
     fails("radius: a value is missing", "DEMO.CIRCLE.NEW", Missing, "RED")
     fails("c: expected one of RED, GREEN, BLUE", "DEMO.CIRCLE.NEW", 1.0, "PINK")
     fails("expected demo::point, got demo::circle", "DEMO.POINT.NORM", circle)
@@ -74,12 +81,22 @@ def check_objects() -> None:
     assert abs(call("DEMO.TOTAL_AREA", [[circle, unit, None]]) - 1.25 * area) < 1e-12
 
     point = call("DEMO.POINT.NEW", 3, 4, cell=(2, 1))
-    assert call("DEMO.POINT.NORM", point) == 5.0 and call("DEMO.POINT.NORMP", point, 1) == 7.0
+    assert (
+        call("DEMO.POINT.NORM", point) == 5.0
+        and call("DEMO.POINT.NORMP", point, 1) == 7.0
+    )
     fails("y: a value is missing", "DEMO.POINT.NEW", 3)
-    assert call("DEMO.POINT.X", call("DEMO.POINT.ADD", point, point, cell=(2, 2))) == 6.0
+    assert (
+        call("DEMO.POINT.X", call("DEMO.POINT.ADD", point, point, cell=(2, 2))) == 6.0
+    )
     made = call("DEMO.POINT.MAKE", "Y", 7, "x", None, cell=(2, 3))  # in any order
     assert (call("DEMO.POINT.X", made), call("DEMO.POINT.Y", made)) == (0.0, 7.0)
-    fails('no field "3"; give the name of a field before each value: x, y', "DEMO.POINT.MAKE", 3, 4)
+    fails(
+        'no field "3"; give the name of a field before each value: x, y',
+        "DEMO.POINT.MAKE",
+        3,
+        4,
+    )
     fails("x is given twice", "DEMO.POINT.MAKE", "x", 3, "x", 4)
     fails("x: expected a number", "DEMO.POINT.MAKE", "x", "many")
     calendar = call("DEMO.EXCHANGE_CALENDAR.NEW", cell=(2, 4))  # as its second base
@@ -91,9 +108,14 @@ def check_lifetime() -> None:
     first = call("DEMO.CIRCLE.NEW", 1, cell=(9, 9))
     second = call("DEMO.CIRCLE.NEW", 5, cell=(9, 9))  # another formula is there now
     assert first != second and call("DEMO.CIRCLE.RADIUS", second) == 5.0
-    assert call("DEMO.CIRCLE.RADIUS", first) == 1.0  # a new row may have moved its cell down
+    assert (
+        call("DEMO.CIRCLE.RADIUS", first) == 1.0
+    )  # a new row may have moved its cell down
     listed = {row[0]: row[1:] for row in call("DEMO.HANDLES")}
-    assert len(listed) == before + 2 and listed[second] == ["demo::circle", "[Book1]Sheet1!9,9"]
+    assert len(listed) == before + 2 and listed[second] == [
+        "demo::circle",
+        "[Book1]Sheet1!9,9",
+    ]
     assert listed[first] == ["demo::circle", "(replaced)"]
     for _ in range(300):  # but objects do not pile up
         call("DEMO.CIRCLE.NEW", 5, cell=(9, 7))
@@ -113,7 +135,9 @@ def check_saved_workbook() -> None:
     assert re.fullmatch(r"circle:[0-9a-z]{6}-\d+", old), old
     with new_session(sys.argv[1]) as later:
         number = old.partition("-")[2]
-        ids = [later.call("DEMO.CIRCLE.NEW", 1, cell=(i, 0)) for i in range(int(number))]
+        ids = [
+            later.call("DEMO.CIRCLE.NEW", 1, cell=(i, 0)) for i in range(int(number))
+        ]
         assert ids[-1].endswith(f"-{number}")
         assert later.call("DEMO.CIRCLE.RADIUS", old) == VALUE
         error = later.call("DEMO.LASTERROR")
@@ -132,7 +156,13 @@ def check_tables() -> None:
 
 
 if __name__ == "__main__":
-    for check in (check_registration, check_values, check_objects, check_lifetime,
-                  check_saved_workbook, check_tables):
+    for check in (
+        check_registration,
+        check_values,
+        check_objects,
+        check_lifetime,
+        check_saved_workbook,
+        check_tables,
+    ):
         check()
         print(f"ok {check.__name__}")

@@ -16,24 +16,40 @@ import struct
 import sys
 from typing import Any
 
-Invoke = ct.CFUNCTYPE(ct.c_int32, ct.c_void_p, ct.c_int32, ct.POINTER(ct.c_uint8), ct.c_int64,
-                      ct.POINTER(ct.c_void_p), ct.POINTER(ct.c_int64))
+Invoke = ct.CFUNCTYPE(
+    ct.c_int32,
+    ct.c_void_p,
+    ct.c_int32,
+    ct.POINTER(ct.c_uint8),
+    ct.c_int64,
+    ct.POINTER(ct.c_void_p),
+    ct.POINTER(ct.c_int64),
+)
 Count = ct.CFUNCTYPE(None, ct.c_void_p)
 OK, INVALID, OUT_OF_RANGE, ERROR, CALLBACK = range(5)
 
 
 class Callback(ct.Structure):
-    _fields_ = [("user", ct.c_void_p), ("invoke", Invoke), ("retain", Count), ("release", Count)]
+    _fields_ = [
+        ("user", ct.c_void_p),
+        ("invoke", Invoke),
+        ("retain", Count),
+        ("release", Count),
+    ]
 
 
 lib = ct.CDLL(sys.argv[1])
 second = ct.CDLL(sys.argv[2])
 for library, prefix in ((lib, "demo"), (second, "second")):
     for name, restype, argtypes in (
-            ("last_error", ct.c_char_p, []), ("build_id", ct.c_char_p, [ct.c_char_p]),
-            ("type_name", ct.c_char_p, [ct.c_void_p]), ("script_user", ct.c_void_p, [ct.c_void_p]),
-            ("alloc", ct.c_void_p, [ct.c_int64]), ("free", None, [ct.c_void_p]),
-            ("release", None, [ct.c_void_p])):
+        ("last_error", ct.c_char_p, []),
+        ("build_id", ct.c_char_p, [ct.c_char_p]),
+        ("type_name", ct.c_char_p, [ct.c_void_p]),
+        ("script_user", ct.c_void_p, [ct.c_void_p]),
+        ("alloc", ct.c_void_p, [ct.c_int64]),
+        ("free", None, [ct.c_void_p]),
+        ("release", None, [ct.c_void_p]),
+    ):
         function = getattr(library, f"{prefix}_{name}")
         function.restype, function.argtypes = restype, argtypes
 
@@ -50,8 +66,14 @@ def find(module: str, name: str) -> Any:
 
 def call(name: str, *args: Any, out: Any = None, module: str = "demo") -> Any:
     """Integers are passed as int64, so int32 and int64 parameters both work."""
-    raw = [ct.c_double(a) if isinstance(a, float) else ct.c_int64(a) if isinstance(a, int) else a
-           for a in args]
+    raw = [
+        ct.c_double(a)
+        if isinstance(a, float)
+        else ct.c_int64(a)
+        if isinstance(a, int)
+        else a
+        for a in args
+    ]
     result = out() if out else None
     status = find(module, name)(*raw, *([ct.byref(result)] if out else []))
     if status:
@@ -86,7 +108,10 @@ def fails(status: int, message: str, f: Any, *args: Any) -> None:
     try:
         f(*args)
     except Failed as exc:
-        assert (exc.status, message in str(exc)) == (status, True), (exc.status, str(exc))
+        assert (exc.status, message in str(exc)) == (status, True), (
+            exc.status,
+            str(exc),
+        )
     else:
         raise AssertionError(f"expected status {status}")
 
@@ -97,7 +122,9 @@ class Script:
     def __init__(self, *methods: Any) -> None:
         self.methods = methods
         self.kept = 0
-        self.c = Callback(id(self), Invoke(self.invoke), Count(self.retain), Count(self.release))
+        self.c = Callback(
+            id(self), Invoke(self.invoke), Count(self.retain), Count(self.release)
+        )
 
     def retain(self, _: int) -> None:
         self.kept += 1
@@ -105,10 +132,14 @@ class Script:
     def release(self, _: int) -> None:
         self.kept -= 1
 
-    def invoke(self, _: int, method: int, args: Any, size: int, result: Any, result_size: Any
-               ) -> int:
+    def invoke(
+        self, _: int, method: int, args: Any, size: int, result: Any, result_size: Any
+    ) -> int:
         try:
-            status, data = OK, self.methods[method](ct.string_at(args, size) if size else b"")
+            status, data = (
+                OK,
+                self.methods[method](ct.string_at(args, size) if size else b""),
+            )
         except Exception as exc:  # noqa: BLE001 - every error must reach C++
             status, data = ERROR, str(exc).encode()
         p = lib.demo_alloc(len(data))
@@ -119,8 +150,10 @@ class Script:
 
 def square(side: float) -> Script:
     name = b"square"
-    return Script(lambda _: struct.pack("d", side * side),
-                  lambda _: struct.pack("q", len(name)) + name)
+    return Script(
+        lambda _: struct.pack("d", side * side),
+        lambda _: struct.pack("q", len(name)) + name,
+    )
 
 
 def check_values() -> None:
@@ -129,15 +162,23 @@ def check_values() -> None:
     assert lib.demo_build_id(b"Other") is None
     assert packed("next_weekday__date", 20261127) == struct.pack("=bbq", 1, 1, 20261130)
     lag = struct.pack("=bq", 1, 2)
-    assert packed("next_weekday__date_optional_int", 20261127, lag, ct.c_int64(len(lag))) \
-        == struct.pack("=bbq", 1, 1, 20261202)
+    assert packed(
+        "next_weekday__date_optional_int", 20261127, lag, ct.c_int64(len(lag))
+    ) == struct.pack("=bbq", 1, 1, 20261202)
     assert packed("next_weekday__date", 0)[0] == 0
     assert text("double_tenor__tenor", b"3M") == "6M"
     fails(INVALID, "bad tenor unit", text, "double_tenor__tenor", b"3Q")
     fails(INVALID, "string argument is NULL", text, "double_tenor__tenor", None)
     short = lag[:4]
-    fails(INVALID, "truncated", packed, "next_weekday__date_optional_int", 20261127, short,
-          ct.c_int64(len(short)))
+    fails(
+        INVALID,
+        "truncated",
+        packed,
+        "next_weekday__date_optional_int",
+        20261127,
+        short,
+        ct.c_int64(len(short)),
+    )
 
 
 def check_objects() -> None:
@@ -147,17 +188,24 @@ def check_objects() -> None:
     area = call("shape_area__void", c, out=ct.c_double)  # as its base class
     assert call("shape_scaled_area__double", c, 2.0, out=ct.c_double) == 2 * area
     assert call("shape_color__void", c, out=ct.c_int32) == 2
-    fails(INVALID, "expected demo::point, got demo::circle", call, "point_norm__void", c)
+    fails(
+        INVALID, "expected demo::point, got demo::circle", call, "point_norm__void", c
+    )
     fails(INVALID, "object argument is NULL", call, "circle_radius__void", None)
     lib.demo_release(c)
-    p, q = obj("point_new__double_double", 3.0, 4.0), obj("point_new__double_double", 1.0, 1.0)
+    p, q = (
+        obj("point_new__double_double", 3.0, 4.0),
+        obj("point_new__double_double", 1.0, 1.0),
+    )
     total = obj("point_op_add__point", p, q)
     assert call("point_get_x", total, out=ct.c_double) == 4.0
     call("point_set_x", p, 10.0)
     assert call("point_get_x", p, out=ct.c_double) == 10.0
     for x in (p, q, total):
         lib.demo_release(x)
-    fails(OUT_OF_RANGE, "missing", obj, "shape_registry_from_string__string", b"missing")
+    fails(
+        OUT_OF_RANGE, "missing", obj, "shape_registry_from_string__string", b"missing"
+    )
     fails(INVALID, "out of range", obj, "vector_d_new__size_t", -1)
     cal = obj("exchange_calendar_new__void")  # two exposed bases at different addresses
     assert call("holiday_source_is_holiday__date", cal, 20261225, out=ct.c_int32) == 1
@@ -168,13 +216,26 @@ def check_objects() -> None:
 
 def check_callbacks() -> None:
     triple = Script(lambda a: struct.pack("d", 3 * struct.unpack("d", a)[0]))
-    assert call("apply_twice__function_double_double_double", ct.byref(triple.c), 1.0,
-                out=ct.c_double) == 9.0
+    assert (
+        call(
+            "apply_twice__function_double_double_double",
+            ct.byref(triple.c),
+            1.0,
+            out=ct.c_double,
+        )
+        == 9.0
+    )
     assert triple.kept == 0
     first = Script(lambda a: bytes([struct.unpack("=bq", a)[1] % 100 == 1]))
     source = obj("holiday_source_script__void", ct.byref(first.c), 1)
-    assert call("check_holiday__holiday_source_date", source, 20260101, out=ct.c_int32) == 1
-    assert call("check_holiday__holiday_source_date", source, 20260102, out=ct.c_int32) == 0
+    assert (
+        call("check_holiday__holiday_source_date", source, 20260101, out=ct.c_int32)
+        == 1
+    )
+    assert (
+        call("check_holiday__holiday_source_date", source, 20260102, out=ct.c_int32)
+        == 0
+    )
     lib.demo_release(source)
 
     s = square(2.0)
@@ -190,8 +251,12 @@ def check_callbacks() -> None:
     back = obj("shape_registry_from_string__string", b"SQ")
     assert lib.demo_script_user(back) == id(s)
     shapes = struct.pack("=qQQ", 2, back.value, back.value)
-    assert call("total_area__vector_shared_ptr_shape", shapes, len(shapes),
-                out=ct.c_double) == 8.0
+    assert (
+        call(
+            "total_area__vector_shared_ptr_shape", shapes, len(shapes), out=ct.c_double
+        )
+        == 8.0
+    )
     lib.demo_release(back)
     assert packed("shape_registry_names__void") == struct.pack("=qq2s", 1, 2, b"SQ")
     assert call("shape_registry_total_area_parallel__int", 4, out=ct.c_double) == 4.0
@@ -201,9 +266,11 @@ def check_callbacks() -> None:
     def broken(_: bytes) -> bytes:
         raise KeyError("from the script")
 
-    for script, mask, message in ((Script(broken), 1, "from the script"),
-                                  (Script(lambda _: b"123"), 1, "truncated"),
-                                  (square(1.0), 0, "demo::shape::area is not implemented")):
+    for script, mask, message in (
+        (Script(broken), 1, "from the script"),
+        (Script(lambda _: b"123"), 1, "truncated"),
+        (square(1.0), 0, "demo::shape::area is not implemented"),
+    ):
         shape = obj("shape_script__void", ct.byref(script.c), mask)
         fails(CALLBACK, message, call, "shape_scaled_area__void", shape)
         lib.demo_release(shape)
@@ -255,8 +322,10 @@ def check_two_libraries() -> None:
     f = Script(make, describe)
     factory = obj("factory_script__void", ct.byref(f.c), 0b11, module="second")
     sizes = struct.pack("=qd", 1, 2.0)
-    assert text("factory_run__vector_double", factory, sizes, len(sizes), module="second") \
+    assert (
+        text("factory_run__vector_double", factory, sizes, len(sizes), module="second")
         == "unit square!"
+    )
     second.second_release(factory)
     assert call("shape_scaled_area__double", unit, 5.0, out=ct.c_double) == 5.0
     assert text("shape_name__void", unit) == "unit square"
@@ -273,7 +342,12 @@ def check_shutdown() -> None:
 
 
 if __name__ == "__main__":
-    for check in (check_values, check_objects, check_callbacks, check_two_libraries,
-                  check_shutdown):
+    for check in (
+        check_values,
+        check_objects,
+        check_callbacks,
+        check_two_libraries,
+        check_shutdown,
+    ):
         check()
         print(f"ok {check.__name__}")

@@ -19,9 +19,22 @@ from xsigma_bind.model.api import Class, Function, TypeRef
 #: Wire type -> the C++ type that holds it. ``date`` is the integer yyyymmdd.
 WIRES = {"date": "int", "string": "std::string", "double": "double"}
 
-INTEGRAL = {"int", "long", "long long", "short", "unsigned int", "unsigned long",
-            "unsigned long long", "unsigned short", "std::int32_t", "std::int64_t",
-            "std::int16_t", "std::uint32_t", "std::uint64_t", "std::uint16_t"}
+INTEGRAL = {
+    "int",
+    "long",
+    "long long",
+    "short",
+    "unsigned int",
+    "unsigned long",
+    "unsigned long long",
+    "unsigned short",
+    "std::int32_t",
+    "std::int64_t",
+    "std::int16_t",
+    "std::uint32_t",
+    "std::uint64_t",
+    "std::uint16_t",
+}
 FLOATING = {"double", "float", "long double"}
 
 
@@ -43,14 +56,24 @@ def _is_text(t: TypeRef) -> bool:
 
 def _accessor(cls: Class, name: str, ok: object) -> bool:
     check = ok if callable(ok) else (lambda _t: True)
-    return any(m.name == name and m.kind == "method" and not _required_params(m)
-               and check(m.returns) for m in cls.methods)
+    return any(
+        m.name == name
+        and m.kind == "method"
+        and not _required_params(m)
+        and check(m.returns)
+        for m in cls.methods
+    )
 
 
 def has_invalid(cls: Class) -> bool:
     """``invalid()`` maps an invalid value to None / null / an empty cell."""
-    return any(m.name == "invalid" and m.kind == "method" and not _required_params(m)
-               and m.returns.base_cpp == "bool" for m in cls.methods)
+    return any(
+        m.name == "invalid"
+        and m.kind == "method"
+        and not _required_params(m)
+        and m.returns.base_cpp == "bool"
+        for m in cls.methods
+    )
 
 
 @dataclass(frozen=True)
@@ -70,8 +93,11 @@ class ValueKind:
 
     def missing(self, cls: Class) -> list[str]:
         """Members the kind needs that the class lacks (empty when usable)."""
-        default = [] if cls.default_constructible else [
-            f"{cls.name}() default constructor (used as the converter's storage)"]
+        default = (
+            []
+            if cls.default_constructible
+            else [f"{cls.name}() default constructor (used as the converter's storage)"]
+        )
         return [*default, *self.check(cls)]
 
     def unpack(self, cpp: str, value: str) -> str:
@@ -83,8 +109,10 @@ class ValueKind:
 
 def _check_ymd(cls: Class) -> list[str]:
     out = []
-    if not any(len(_required_params(c)) == 3 and all(_is_int(t) for t in _required_params(c))
-               for c in cls.constructors):
+    if not any(
+        len(_required_params(c)) == 3 and all(_is_int(t) for t in _required_params(c))
+        for c in cls.constructors
+    ):
         out.append(f"{cls.name}(int year, int month, int day) constructor")
     for acc in ("year", "month", "day"):
         if not _accessor(cls, acc, _is_int):
@@ -94,10 +122,16 @@ def _check_ymd(cls: Class) -> list[str]:
 
 def _check_string(cls: Class) -> list[str]:
     out = []
-    if not any(m.name == "from_string" and m.kind == "static"
-               and len(_required_params(m)) == 1 and _is_text(_required_params(m)[0])
-               for m in cls.methods):
-        out.append(f"static {cls.name} from_string(std::string_view or const std::string&)")
+    if not any(
+        m.name == "from_string"
+        and m.kind == "static"
+        and len(_required_params(m)) == 1
+        and _is_text(_required_params(m)[0])
+        for m in cls.methods
+    ):
+        out.append(
+            f"static {cls.name} from_string(std::string_view or const std::string&)"
+        )
     if not _accessor(cls, "to_string", _is_text):
         out.append("std::string to_string() const")
     return out
@@ -105,8 +139,10 @@ def _check_string(cls: Class) -> list[str]:
 
 def _check_real(cls: Class) -> list[str]:
     out = []
-    if not any(len(_required_params(c)) == 1 and _is_float(_required_params(c)[0])
-               for c in cls.constructors):
+    if not any(
+        len(_required_params(c)) == 1 and _is_float(_required_params(c)[0])
+        for c in cls.constructors
+    ):
         out.append(f"{cls.name}(double) constructor")
     if not _accessor(cls, "value", _is_float):
         out.append("double value() const")
@@ -119,7 +155,7 @@ YMD = ValueKind(
     wire="date",
     to_cpp="{T}({v} / 10000, {v} / 100 % 100, {v} % 100)",
     from_cpp="static_cast<int>({v}.year()) * 10000 + static_cast<int>({v}.month()) * 100 + "
-             "static_cast<int>({v}.day())",
+    "static_cast<int>({v}.day())",
     check=_check_ymd,
     lossy=lambda cls: "a time of day" if _accessor(cls, "hour", _is_int) else "",
 )

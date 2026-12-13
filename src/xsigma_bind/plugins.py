@@ -20,8 +20,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import cache
-from importlib.metadata import EntryPoint, entry_points
-from typing import TYPE_CHECKING, Any
+from importlib.metadata import entry_points, EntryPoint
+from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from xsigma_bind.backends import Backend
@@ -46,8 +46,13 @@ def _builtin_backends() -> dict[str, type[Backend]]:
     from xsigma_bind.backends.planned import CSharpBackend
     from xsigma_bind.backends.python import PythonBackend
 
-    return {"python": PythonBackend, "capi": CApiBackend, "csharp": CSharpBackend,
-            "java": JavaBackend, "excel": ExcelBackend}
+    return {
+        "python": PythonBackend,
+        "capi": CApiBackend,
+        "csharp": CSharpBackend,
+        "java": JavaBackend,
+        "excel": ExcelBackend,
+    }
 
 
 @cache

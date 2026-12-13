@@ -9,7 +9,7 @@ from __future__ import annotations
 from conftest import FIXTURES, needs_libclang
 
 from xsigma_bind.diagnostics import Severity
-from xsigma_bind.frontend.parser import ParseOptions, parse
+from xsigma_bind.frontend.parser import parse, ParseOptions
 from xsigma_bind.model.api import Class, Function, TypeIndex
 from xsigma_bind.model.resolve import resolve
 from xsigma_bind.model.validate import validate
@@ -20,12 +20,20 @@ _parsed: list[TypeIndex] = []
 
 def cases() -> TypeIndex:
     if not _parsed:
-        result = parse(ParseOptions(module="Cases", prefix="CASES", namespace="cases",
-                                    package="xsb_cases",
-                                    include_dirs=[FIXTURES / "cases" / "include"]))
+        result = parse(
+            ParseOptions(
+                module="Cases",
+                prefix="CASES",
+                namespace="cases",
+                package="xsb_cases",
+                include_dirs=[FIXTURES / "cases" / "include"],
+            )
+        )
         index = resolve(result.module, result.support)
-        diags = [*result.diagnostics.items,
-                 *validate(result.module, index, ("python", "capi", "java", "excel"))]
+        diags = [
+            *result.diagnostics.items,
+            *validate(result.module, index, ("python", "capi", "java", "excel")),
+        ]
         assert [d.format() for d in diags if d.severity is Severity.ERROR] == []
         _parsed.append(index)
     return _parsed[0]
@@ -53,7 +61,11 @@ def test_special_members_and_fields() -> None:
     odd = cls("odd_fields")
     assert not odd.default_constructible and not odd.assignable
     assert {f.name: f.readonly for f in odd.fields} == {
-        "low_bits": False, "shared": False, "fixed": True, "text": False}
+        "low_bits": False,
+        "shared": False,
+        "fixed": True,
+        "text": False,
+    }
     assert not cls("engine").copyable and not cls("car").copyable
     assert cls("leaf").has_virtual_destructor
     (run,) = named(cls("step"), "do_run")  # protected, and only scripts need it
@@ -71,11 +83,18 @@ def test_types_do_not_depend_on_the_platform() -> None:
 def test_class_templates() -> None:
     matrix = cls("matrix_d")
     assert (matrix.alias_of or "").startswith("cases::matrix<double")
-    assert {"rows", "at", "set", "size", "fill", "layout", "operator+"} <= {m.name for m in matrix.methods}
+    assert {"rows", "at", "set", "size", "fill", "layout", "operator+"} <= {
+        m.name for m in matrix.methods
+    }
     assert all(p.type.cpp == "std::size_t" for p in matrix.constructors[0].params[:2])
     (at,) = named(matrix, "at")
-    assert at.returns.cpp == "double" and named(cls("matrix_8"), "at")[0].returns.cpp == "float"
-    order = next(e for e in cases().module.enums if e.qualname == "cases::matrix_d::order")
+    assert (
+        at.returns.cpp == "double"
+        and named(cls("matrix_8"), "at")[0].returns.cpp == "float"
+    )
+    order = next(
+        e for e in cases().module.enums if e.qualname == "cases::matrix_d::order"
+    )
     assert {v.name: v.value for v in order.values} == {"ROWS": 1, "COLUMNS": 2}
     assert [m.name for m in cls("bit_matrix").methods] == ["describe"]
 

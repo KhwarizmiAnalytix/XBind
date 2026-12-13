@@ -3,7 +3,7 @@
 
 """The cases of check_cases.py that can be written as Excel formulas, in a mock Excel.
 
-    python check_cases_excel.py <cases.xll>
+python check_cases_excel.py <cases.xll>
 """
 
 from __future__ import annotations

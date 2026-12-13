@@ -1,2 +1,5 @@
 #pragma once
-inline int dep_answer() { return 42; }
+inline int dep_answer()
+{
+    return 42;
+}

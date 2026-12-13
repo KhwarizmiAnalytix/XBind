@@ -41,9 +41,12 @@ LANGUAGES = ("capi", "java", "csharp")
 
 #: How a value crosses: (C type as an argument, C type as a result).
 DIRECT = {
-    "bool": ("int32_t", "int32_t"), "int": ("int64_t", "int64_t"),
-    "double": ("double", "double"), "enum": ("int32_t", "int32_t"),
-    "date": ("int32_t", "int32_t"), "string": ("const char*", "char*"),
+    "bool": ("int32_t", "int32_t"),
+    "int": ("int64_t", "int64_t"),
+    "double": ("double", "double"),
+    "enum": ("int32_t", "int32_t"),
+    "date": ("int32_t", "int32_t"),
+    "string": ("const char*", "char*"),
     "object": ("const xsigma_object*", "xsigma_object*"),
 }
 
@@ -90,8 +93,13 @@ def form(t: TypeRef, index: TypeIndex) -> str:
     """How ``t`` is passed: a key of ``DIRECT``, "packed", "callback" or "void"."""
     if t.category == "builtin":
         cpp = t.base_cpp
-        return "bool" if cpp == "bool" else "double" if cpp in (
-            "float", "double", "long double") else "int"
+        return (
+            "bool"
+            if cpp == "bool"
+            else "double"
+            if cpp in ("float", "double", "long double")
+            else "int"
+        )
     if t.category in ("string", "string_view"):
         return "string"
     if t.category == "enum":
@@ -102,8 +110,11 @@ def form(t: TypeRef, index: TypeIndex) -> str:
         return "object"
     if t.category == "record":
         cls = index.classes[t.name]
-        return plugins.value_kinds()[cls.value_kind or ""].wire \
-            if cls.kind == "value" else "object"
+        return (
+            plugins.value_kinds()[cls.value_kind or ""].wire
+            if cls.kind == "value"
+            else "object"
+        )
     return "void" if t.category == "void" else "packed"
 
 
@@ -126,21 +137,49 @@ class _Planner:
             if why:
                 self.sink.error(
                     f"{name} cannot be called through the C ABI: {t.cpp}: {why}",
-                    fn.location.file, fn.location.line,
+                    fn.location.file,
+                    fn.location.line,
                     hint=f'limit it to Python with {self.module.prefix}_ONLY("python"), or '
-                         f"{self.module.prefix}_HIDE it")
+                    f"{self.module.prefix}_HIDE it",
+                )
                 return False
         return True
 
     # ------------------------------------------------------------- functions
-    def add(self, stem: str, kind: str, params: list[Param], returns: TypeRef, result: str,
-            cls: Class | None = None, source: Function | None = None,
-            member: Field | None = None) -> None:
+    def add(
+        self,
+        stem: str,
+        kind: str,
+        params: list[Param],
+        returns: TypeRef,
+        result: str,
+        cls: Class | None = None,
+        source: Function | None = None,
+        member: Field | None = None,
+    ) -> None:
         probe = Function("", "", "", params=params)
-        name = f"{self.prefix}_{stem}" + ("" if member else f"__{overload_suffix(probe)}")
-        fn = CFunction(name, kind, [CParam(p.name, p.type, form(p.type, self.index),
-                                       p.nullable or kind == "set", p.kept) for p in params],
-                       returns, result, cls, source, member)
+        name = f"{self.prefix}_{stem}" + (
+            "" if member else f"__{overload_suffix(probe)}"
+        )
+        fn = CFunction(
+            name,
+            kind,
+            [
+                CParam(
+                    p.name,
+                    p.type,
+                    form(p.type, self.index),
+                    p.nullable or kind == "set",
+                    p.kept,
+                )
+                for p in params
+            ],
+            returns,
+            result,
+            cls,
+            source,
+            member,
+        )
         other = self.names.get(name)
         if other is None:
             self.names[name] = fn
@@ -149,17 +188,25 @@ class _Planner:
         same = [p.type.cpp for p in other.params] == [p.type.cpp for p in params]
         if not same or source is None or other.source is None:
             loc = source.location if source else cls.location if cls else self.module
-            file, line = (loc.file, loc.line) if not isinstance(loc, Module) else ("", 0)
-            self.sink.error(f"two functions need the C name {name}", file, line,
-                            hint=f'rename one with {self.module.prefix}_NAME("...")')
+            file, line = (
+                (loc.file, loc.line) if not isinstance(loc, Module) else ("", 0)
+            )
+            self.sink.error(
+                f"two functions need the C name {name}",
+                file,
+                line,
+                hint=f'rename one with {self.module.prefix}_NAME("...")',
+            )
         elif source.const and not other.source.const:
             other.source, other.returns, other.result = source, returns, result
 
     def class_stem(self, cls: Class) -> str:
         name = cls.qualname
         if self.module.namespace and name.startswith(self.module.namespace + "::"):
-            name = name[len(self.module.namespace) + 2:]
-        return naming.identifier(name if cls.exposed_name == cls.name else cls.exposed_name)
+            name = name[len(self.module.namespace) + 2 :]
+        return naming.identifier(
+            name if cls.exposed_name == cls.name else cls.exposed_name
+        )
 
     def add_class(self, cls: Class) -> None:
         stem = self.class_stem(cls)
@@ -171,24 +218,38 @@ class _Planner:
                     self.sink.error(
                         f"{owner}::{m.name} cannot be implemented through the C ABI: "
                         f"{virtual_problem(m, self.index, 'capi')}",
-                        m.location.file, m.location.line,
-                        hint="change the type, for example to a value or a std::shared_ptr")
+                        m.location.file,
+                        m.location.line,
+                        hint="change the type, for example to a value or a std::shared_ptr",
+                    )
             if len(methods) > 64:
-                self.sink.error(f"{cls.qualname} has more than 64 overridable methods",
-                                cls.location.file, cls.location.line)
+                self.sink.error(
+                    f"{cls.qualname} has more than 64 overridable methods",
+                    cls.location.file,
+                    cls.location.line,
+                )
             self.plan.overridable[cls.qualname] = methods
         for ctor in cls.constructors:
-            if not selected(ctor.only, *LANGUAGES) or not self.check(ctor, cls.qualname):
+            if not selected(ctor.only, *LANGUAGES) or not self.check(
+                ctor, cls.qualname
+            ):
                 continue
             for n in arities(ctor):
                 params = ctor.params[:n]
                 if not cls.abstract and ctor.access == "public":
-                    self.add(f"{stem}_new", "constructor", params, me, "object", cls, ctor)
+                    self.add(
+                        f"{stem}_new", "constructor", params, me, "object", cls, ctor
+                    )
                 if cls.extensible:
-                    self.add(f"{stem}_script", "script", params, me, "object", cls, ctor)
+                    self.add(
+                        f"{stem}_script", "script", params, me, "object", cls, ctor
+                    )
         for m in cls.methods:
-            if m.override_only or not selected(m.only, *LANGUAGES) \
-                    or not self.check(m, cls.qualname):
+            if (
+                m.override_only
+                or not selected(m.only, *LANGUAGES)
+                or not self.check(m, cls.qualname)
+            ):
                 continue
             name = m.exposed_name
             if m.kind == "operator":
@@ -197,24 +258,52 @@ class _Planner:
                     continue
             for n in arities(m):
                 result = form(m.returns, self.index)
-                self.add(f"{stem}_{name}", m.kind, m.params[:n], m.returns, result, cls, m)
+                self.add(
+                    f"{stem}_{name}", m.kind, m.params[:n], m.returns, result, cls, m
+                )
                 if cls.extensible and m.virtual and not m.pure:
-                    self.add(f"{stem}_{name}_base", "base", m.params[:n], m.returns, result,
-                             cls, m)
+                    self.add(
+                        f"{stem}_{name}_base",
+                        "base",
+                        m.params[:n],
+                        m.returns,
+                        result,
+                        cls,
+                        m,
+                    )
         for f in cls.fields:
             if not selected(f.only, *LANGUAGES):
                 continue
             why = field_problem(f, self.index, "capi")
             if why:
-                self.sink.error(f"{cls.qualname}::{f.name} cannot be read through the C ABI: "
-                                f"{f.type.cpp}: {why}", f.location.file, f.location.line,
-                                hint=f'limit it with {self.module.prefix}_ONLY("python")')
+                self.sink.error(
+                    f"{cls.qualname}::{f.name} cannot be read through the C ABI: "
+                    f"{f.type.cpp}: {why}",
+                    f.location.file,
+                    f.location.line,
+                    hint=f'limit it with {self.module.prefix}_ONLY("python")',
+                )
                 continue
             name = naming.strip_member_suffix(f.exposed_name)
-            self.add(f"{stem}_get_{name}", "get", [], f.type, form(f.type, self.index), cls, member=f)
+            self.add(
+                f"{stem}_get_{name}",
+                "get",
+                [],
+                f.type,
+                form(f.type, self.index),
+                cls,
+                member=f,
+            )
             if not f.readonly:
-                self.add(f"{stem}_set_{name}", "set", [Param("value", assigned_type(f))],
-                         TypeRef("void", "void"), "void", cls, member=f)
+                self.add(
+                    f"{stem}_set_{name}",
+                    "set",
+                    [Param("value", assigned_type(f))],
+                    TypeRef("void", "void"),
+                    "void",
+                    cls,
+                    member=f,
+                )
 
     def run(self) -> Plan:
         for cls in self.plan.classes:
@@ -222,11 +311,20 @@ class _Planner:
         for fn in self.module.functions:
             if not selected(fn.only, *LANGUAGES) or not self.check(fn, ""):
                 continue
-            name = naming.operator_word(fn.name) if naming.operator_symbol(fn.name) \
+            name = (
+                naming.operator_word(fn.name)
+                if naming.operator_symbol(fn.name)
                 else fn.exposed_name
+            )
             for n in arities(fn):
-                self.add(name, "function", fn.params[:n], fn.returns, form(fn.returns, self.index),
-                         source=fn)
+                self.add(
+                    name,
+                    "function",
+                    fn.params[:n],
+                    fn.returns,
+                    form(fn.returns, self.index),
+                    source=fn,
+                )
         if self.sink.errors:
             raise BindError(self.sink.errors)
         return self.plan

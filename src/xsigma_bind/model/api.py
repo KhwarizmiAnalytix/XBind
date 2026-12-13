@@ -35,8 +35,19 @@ class Doc:
 #: TypeRef categories. ``record`` and ``enum`` name a declaration that must be exposed
 #: (in this module or an imported one); the others are structural.
 TYPE_CATEGORIES = (
-    "void", "builtin", "string", "string_view", "enum", "record",
-    "vector", "optional", "span", "map", "tuple", "function", "shared_ptr",
+    "void",
+    "builtin",
+    "string",
+    "string_view",
+    "enum",
+    "record",
+    "vector",
+    "optional",
+    "span",
+    "map",
+    "tuple",
+    "function",
+    "shared_ptr",
     "unsupported",
 )
 
@@ -68,7 +79,7 @@ class TypeRef:
         elif self.ref == "pointer" and text.endswith("*"):
             text = text[:-1].rstrip()
         if self.const and text.startswith("const "):
-            text = text[len("const "):]
+            text = text[len("const ") :]
         return text
 
     def walk(self) -> list[TypeRef]:

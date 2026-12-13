@@ -13,27 +13,26 @@
 namespace hdr
 {
 /// Header-only class whose include path comes from the INTERFACE target.
-class HDR_EXPOSE thing
+class HDR_EXPOSE thing{public : int answer() const {return dep_answer();
+}  // namespace hdr
+/// Where the debugger test stops.
+int fail(int value) const
 {
-public:
-    int answer() const { return dep_answer(); }
-    /// Where the debugger test stops.
-    int fail(int value) const
+    if (value < 0)
     {
-        if (value < 0)
-        {
-            throw std::out_of_range("value is negative");
-        }
-        return value;
+        throw std::out_of_range("value is negative");
     }
-    /// Differs per configuration, to tell the built modules apart.
-    bool debug() const
-    {
+    return value;
+}
+/// Differs per configuration, to tell the built modules apart.
+bool debug() const
+{
 #ifdef NDEBUG
-        return false;
+    return false;
 #else
-        return true;
+    return true;
 #endif
-    }
-};
+}
+}
+;
 }  // namespace hdr

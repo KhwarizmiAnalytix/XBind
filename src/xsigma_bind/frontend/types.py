@@ -22,19 +22,42 @@ K = ci.TypeKind
 C = ci.CursorKind
 
 _BUILTIN = {
-    K.BOOL: "bool", K.CHAR_S: "char", K.CHAR_U: "char", K.SCHAR: "signed char",
-    K.UCHAR: "unsigned char", K.SHORT: "short", K.USHORT: "unsigned short", K.INT: "int",
-    K.UINT: "unsigned int", K.LONG: "long", K.ULONG: "unsigned long",
-    K.LONGLONG: "long long", K.ULONGLONG: "unsigned long long", K.FLOAT: "float",
-    K.DOUBLE: "double", K.LONGDOUBLE: "long double", K.WCHAR: "wchar_t",
-    K.CHAR16: "char16_t", K.CHAR32: "char32_t",
+    K.BOOL: "bool",
+    K.CHAR_S: "char",
+    K.CHAR_U: "char",
+    K.SCHAR: "signed char",
+    K.UCHAR: "unsigned char",
+    K.SHORT: "short",
+    K.USHORT: "unsigned short",
+    K.INT: "int",
+    K.UINT: "unsigned int",
+    K.LONG: "long",
+    K.ULONG: "unsigned long",
+    K.LONGLONG: "long long",
+    K.ULONGLONG: "unsigned long long",
+    K.FLOAT: "float",
+    K.DOUBLE: "double",
+    K.LONGDOUBLE: "long double",
+    K.WCHAR: "wchar_t",
+    K.CHAR16: "char16_t",
+    K.CHAR32: "char32_t",
 }
 
 #: Typedefs kept by name so the spelling is portable (``unsigned long`` on one ABI is
 #: ``unsigned long long`` on another).
 _PORTABLE_TYPEDEFS = {
-    "size_t", "ptrdiff_t", "int8_t", "int16_t", "int32_t", "int64_t", "uint8_t",
-    "uint16_t", "uint32_t", "uint64_t", "intptr_t", "uintptr_t",
+    "size_t",
+    "ptrdiff_t",
+    "int8_t",
+    "int16_t",
+    "int32_t",
+    "int64_t",
+    "uint8_t",
+    "uint16_t",
+    "uint32_t",
+    "uint64_t",
+    "intptr_t",
+    "uintptr_t",
 }
 
 _STD_TEMPLATES = {
@@ -55,8 +78,14 @@ _STD_TEMPLATES = {
 #: as allocators and comparators).
 _KEEP_ARGS = {"vector": 1, "optional": 1, "span": 1, "shared_ptr": 1, "map": 2}
 
-_RECORD_KINDS = (C.CLASS_DECL, C.STRUCT_DECL, C.UNION_DECL, C.CLASS_TEMPLATE,
-                 C.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION, C.ENUM_DECL)
+_RECORD_KINDS = (
+    C.CLASS_DECL,
+    C.STRUCT_DECL,
+    C.UNION_DECL,
+    C.CLASS_TEMPLATE,
+    C.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION,
+    C.ENUM_DECL,
+)
 
 
 _INDIRECT = (K.LVALUEREFERENCE, K.RVALUEREFERENCE, K.POINTER)
@@ -76,8 +105,11 @@ def qualname(cursor: Any) -> str:
                 inline = name.startswith("__")
             if name and not inline:
                 parts.append(name)
-        elif cur.kind in _RECORD_KINDS or cur.kind == C.TYPE_ALIAS_DECL \
-                or cur.kind == C.TYPEDEF_DECL:
+        elif (
+            cur.kind in _RECORD_KINDS
+            or cur.kind == C.TYPE_ALIAS_DECL
+            or cur.kind == C.TYPEDEF_DECL
+        ):
             if cur.spelling:
                 parts.append(cur.spelling)
         elif cur.kind == C.LINKAGE_SPEC:
@@ -129,11 +161,17 @@ class TypeMapper:
             n = t.get_num_template_arguments()
             if n > 0:
                 args = [t.get_template_argument_type(i) for i in range(n)]
-                if any(a.kind == K.INVALID for a in args):  # a number or another template
+                if any(
+                    a.kind == K.INVALID for a in args
+                ):  # a number or another template
                     return str(t.spelling)
                 return f"{qualname(decl)}<{', '.join(self.make(a).cpp for a in args)}>"
         parent = decl.semantic_parent
-        if decl.spelling and parent is not None and parent.kind in (C.CLASS_DECL, C.STRUCT_DECL):
+        if (
+            decl.spelling
+            and parent is not None
+            and parent.kind in (C.CLASS_DECL, C.STRUCT_DECL)
+        ):
             return f"{self.name(parent)}::{decl.spelling}"
         return qualname(decl)
 
@@ -142,8 +180,13 @@ class TypeMapper:
         # ``using reference = T &;`` is a reference under another name.
         while t.kind not in _INDIRECT and t.get_canonical().kind in _INDIRECT:
             decl = t.get_declaration()
-            t = decl.underlying_typedef_type if t.kind == K.TYPEDEF else \
-                t.get_named_type() if t.kind == K.ELABORATED else t.get_canonical()
+            t = (
+                decl.underlying_typedef_type
+                if t.kind == K.TYPEDEF
+                else t.get_named_type()
+                if t.kind == K.ELABORATED
+                else t.get_canonical()
+            )
         kind = t.kind
         if kind == K.LVALUEREFERENCE:
             ref, t = "lvalue", t.get_pointee()
@@ -161,11 +204,17 @@ class TypeMapper:
             return core
         core.const = const
         core.ref = ref
-        core.cpp = ("const " if const else "") + core.cpp + \
-            {"": "", "lvalue": "&", "rvalue": "&&", "pointer": "*"}[ref]
+        core.cpp = (
+            ("const " if const else "")
+            + core.cpp
+            + {"": "", "lvalue": "&", "rvalue": "&&", "pointer": "*"}[ref]
+        )
         if ref == "pointer" and core.category not in ("record", "void"):
-            return TypeRef("unsupported", core.cpp,
-                           reason="raw pointers are only supported to exposed classes")
+            return TypeRef(
+                "unsupported",
+                core.cpp,
+                reason="raw pointers are only supported to exposed classes",
+            )
         return core
 
     # ------------------------------------------------------------------ internals
@@ -174,12 +223,17 @@ class TypeMapper:
         while t.kind in (K.ELABORATED, K.TYPEDEF) or t.kind.spelling == "Elaborated":
             if t.kind == K.TYPEDEF:
                 decl = t.get_declaration()
-                if decl.spelling in _PORTABLE_TYPEDEFS and \
-                        t.get_canonical().kind in _BUILTIN:
+                if (
+                    decl.spelling in _PORTABLE_TYPEDEFS
+                    and t.get_canonical().kind in _BUILTIN
+                ):
                     return TypeRef("builtin", "std::" + decl.spelling)
                 canon = t.get_canonical()
-                alias = self.aliases.get(canon.spelling.replace("const ", "", 1)
-                                         if canon.is_const_qualified() else canon.spelling)
+                alias = self.aliases.get(
+                    canon.spelling.replace("const ", "", 1)
+                    if canon.is_const_qualified()
+                    else canon.spelling
+                )
                 if alias:
                     return TypeRef("record", alias, name=alias)
                 t = decl.underlying_typedef_type
@@ -193,7 +247,10 @@ class TypeMapper:
             return TypeRef("builtin", portable)
         if t.kind == K.UNEXPOSED:
             introduced = self.introduced.get(t.spelling.split("::")[-1])
-            if introduced is not None and introduced.get_canonical() == t.get_canonical():
+            if (
+                introduced is not None
+                and introduced.get_canonical() == t.get_canonical()
+            ):
                 return self._core(introduced)
         if t.kind == K.AUTO or "auto" in t.spelling.split():
             return TypeRef("unsupported", t.spelling, reason="auto return type")
@@ -220,16 +277,25 @@ class TypeMapper:
                 return TypeRef("unsupported", sig, reason=bad.reason)
             return TypeRef("function", sig, args=[ret, *args])
         if ck in (K.CONSTANTARRAY, K.INCOMPLETEARRAY, K.VARIABLEARRAY):
-            return TypeRef("unsupported", t.spelling, reason="C arrays are not supported; use "
-                           "std::vector or std::span")
-        return TypeRef("unsupported", t.spelling,
-                       reason=f"type kind {ck.spelling} is not supported")
+            return TypeRef(
+                "unsupported",
+                t.spelling,
+                reason="C arrays are not supported; use std::vector or std::span",
+            )
+        return TypeRef(
+            "unsupported",
+            t.spelling,
+            reason=f"type kind {ck.spelling} is not supported",
+        )
 
     def _record(self, canon: Any, written: Any) -> TypeRef:
         decl = canon.get_declaration()
         q = qualname(decl)
-        spelled = canon.spelling.replace("const ", "", 1) if canon.is_const_qualified() \
+        spelled = (
+            canon.spelling.replace("const ", "", 1)
+            if canon.is_const_qualified()
             else canon.spelling
+        )
         if spelled in self.aliases:
             alias = self.aliases[spelled]
             return TypeRef("record", alias, name=alias)
@@ -240,10 +306,15 @@ class TypeMapper:
         category = _STD_TEMPLATES.get(q)
         if category is None:
             if q.startswith("std::"):
-                return TypeRef("unsupported", q, reason=f"{q} is not supported by the bindings")
-            return TypeRef("unsupported", spelled,
-                           reason="template specialization without an annotated alias "
-                                  "(declare `using name EXPOSE = template<...>;`)")
+                return TypeRef(
+                    "unsupported", q, reason=f"{q} is not supported by the bindings"
+                )
+            return TypeRef(
+                "unsupported",
+                spelled,
+                reason="template specialization without an annotated alias "
+                "(declare `using name EXPOSE = template<...>;`)",
+            )
         args: list[TypeRef] = []
         for i in range(nargs):
             at = canon.get_template_argument_type(i)
@@ -253,23 +324,34 @@ class TypeMapper:
         if category in ("string", "string_view"):
             char = args[0].cpp if args else "char"
             if char != "char":
-                return TypeRef("unsupported", q, reason=f"{q}<{char}> (only char strings)")
-            return TypeRef(category, "std::string" if category == "string" else "std::string_view")
+                return TypeRef(
+                    "unsupported", q, reason=f"{q}<{char}> (only char strings)"
+                )
+            return TypeRef(
+                category, "std::string" if category == "string" else "std::string_view"
+            )
         keep = _KEEP_ARGS.get(category)
         if keep is not None:
             args = args[:keep]
         if category == "function":
             if not args or args[0].category != "function":
-                return TypeRef("unsupported", spelled, reason="unrecognised std::function")
+                return TypeRef(
+                    "unsupported", spelled, reason="unrecognised std::function"
+                )
             fn = args[0]
             return TypeRef("function", f"std::function<{fn.cpp}>", args=fn.args)
-        bad = next((a for a in args for x in a.walk() if x.category == "unsupported"), None)
+        bad = next(
+            (a for a in args for x in a.walk() if x.category == "unsupported"), None
+        )
         if bad is not None:
             inner = next(x for x in bad.walk() if x.category == "unsupported")
             return TypeRef("unsupported", spelled, reason=inner.reason)
         if category == "span" and nargs > 1:
-            extent = canon.get_template_argument_value(1) if hasattr(
-                canon, "get_template_argument_value") else -1
+            extent = (
+                canon.get_template_argument_value(1)
+                if hasattr(canon, "get_template_argument_value")
+                else -1
+            )
             if extent not in (-1, 18446744073709551615):
                 return TypeRef("unsupported", spelled, reason="fixed-extent std::span")
         cpp = f"{q}<{', '.join(a.cpp for a in args)}>"

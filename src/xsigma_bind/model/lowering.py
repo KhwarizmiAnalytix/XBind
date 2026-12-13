@@ -23,21 +23,29 @@ class ExceptionMapping:
 #: order puts derived classes first.
 EXCEPTIONS = {
     "std::invalid_argument": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"),
+        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+    ),
     "std::domain_error": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"),
+        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+    ),
     "std::length_error": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"),
+        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+    ),
     "std::range_error": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"),
+        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+    ),
     "std::out_of_range": ExceptionMapping(
-        "PyExc_IndexError", "XSIGMA_OUT_OF_RANGE", "IndexOutOfBoundsException"),
+        "PyExc_IndexError", "XSIGMA_OUT_OF_RANGE", "IndexOutOfBoundsException"
+    ),
     "std::overflow_error": ExceptionMapping(
-        "PyExc_OverflowError", "XSIGMA_OVERFLOW", "ArithmeticException"),
+        "PyExc_OverflowError", "XSIGMA_OVERFLOW", "ArithmeticException"
+    ),
     "std::bad_alloc": ExceptionMapping(
-        "PyExc_MemoryError", "XSIGMA_OUT_OF_MEMORY", "OutOfMemoryError"),
+        "PyExc_MemoryError", "XSIGMA_OUT_OF_MEMORY", "OutOfMemoryError"
+    ),
     "std::exception": ExceptionMapping(
-        "PyExc_RuntimeError", "XSIGMA_ERROR", "NativeException"),
+        "PyExc_RuntimeError", "XSIGMA_ERROR", "NativeException"
+    ),
 }
 
 
@@ -91,8 +99,15 @@ def signature(fn: Function) -> tuple[str, tuple[str, ...], bool]:
 def virtual_problem(m: Function, index: TypeIndex, language: str) -> str:
     """Why a script cannot implement a virtual method; "" when it can."""
     for p in m.params:
-        why = unknown_type(p.type, index) or crossing_problem(p.type, False, index, language) \
-            or ("" if language == "python" else crossing_problem(p.type, True, index, language))
+        why = (
+            unknown_type(p.type, index)
+            or crossing_problem(p.type, False, index, language)
+            or (
+                ""
+                if language == "python"
+                else crossing_problem(p.type, True, index, language)
+            )
+        )
         if why:
             return f"parameter {p.name} ({p.type.cpp}): {why}"
     t = m.returns
@@ -106,25 +121,36 @@ def virtual_problem(m: Function, index: TypeIndex, language: str) -> str:
     return f"result ({t.cpp}): {why}" if why else ""
 
 
-def forwarded(cls: Class, index: TypeIndex, language: str) -> list[tuple[Function, str]]:
+def forwarded(
+    cls: Class, index: TypeIndex, language: str
+) -> list[tuple[Function, str]]:
     """The virtual methods that scripts can override. A method whose types cannot cross is
     left to its C++ implementation; validation reports the ones that have none."""
-    return [(m, owner) for m, owner in virtuals(cls, index)
-            if not virtual_problem(m, index, language)]
+    return [
+        (m, owner)
+        for m, owner in virtuals(cls, index)
+        if not virtual_problem(m, index, language)
+    ]
 
 
 def implementation_scope(cls: Class, m: Function, owner: str) -> str:
     """Class that names the C++ implementation of a virtual method inside a class derived from
     ``cls``: ``cls`` itself, unless a method of the same name there hides it."""
-    if not m.introduced and (m.inherited_from or owner != cls.qualname) \
-            and any(x.name == m.name and x is not m for x in cls.methods):
+    if (
+        not m.introduced
+        and (m.inherited_from or owner != cls.qualname)
+        and any(x.name == m.name and x is not m for x in cls.methods)
+    ):
         return m.inherited_from or owner
     return cls.qualname
 
 
 def ordered_classes(module: Module, *languages: str) -> list[Class]:
-    local = {c.qualname: c for c in module.classes
-             if c.kind == "handle" and selected(c.only, *languages)}
+    local = {
+        c.qualname: c
+        for c in module.classes
+        if c.kind == "handle" and selected(c.only, *languages)
+    }
     done: list[str] = []
 
     def visit(name: str, stack: tuple[str, ...]) -> None:
@@ -146,8 +172,11 @@ def unknown_type(t: TypeRef, index: TypeIndex) -> str:
     for x in t.walk():
         if x.category == "unsupported":
             return x.reason
-        if x.category in ("record", "enum") and x.name not in index.classes \
-                and x.name not in index.enums:
+        if (
+            x.category in ("record", "enum")
+            and x.name not in index.classes
+            and x.name not in index.enums
+        ):
             return f"{x.name} is not exposed"
     return ""
 
@@ -164,7 +193,9 @@ def crossing_problem(t: TypeRef, result: bool, index: TypeIndex, language: str) 
     if not result and not is_object and t.ref == "lvalue" and not t.const:
         return "the caller would not see changes made through a non-const reference"
     if not result and t.category == "span" and not t.args[0].const:
-        return "the caller would not see changes made through a span of non-const elements"
+        return (
+            "the caller would not see changes made through a span of non-const elements"
+        )
     if not result and is_object and t.ref == "rvalue":
         return "an object shared with the caller cannot be moved from"
     if not result and is_object and not t.ref and cls is not None and not cls.copyable:
@@ -175,12 +206,19 @@ def crossing_problem(t: TypeRef, result: bool, index: TypeIndex, language: str) 
         return "std::span<bool> is not supported"
     for x in t.walk()[1:]:
         if x.category == "span" or (
-                not python and t.category != "function" and x.category in ("function", "string_view")):
+            not python
+            and t.category != "function"
+            and x.category in ("function", "string_view")
+        ):
             return f"{x.category} inside {t.category} is not supported"
         if x.category == "shared_ptr" and x.args[0].category != "record":
             return "std::shared_ptr is only supported to exposed classes"
-        if x.ref == "pointer" and x.category == "record" and not python \
-                and t.category != "function":
+        if (
+            x.ref == "pointer"
+            and x.category == "record"
+            and not python
+            and t.category != "function"
+        ):
             return f"a raw pointer inside {t.category} is not supported; use std::shared_ptr"
         inner = index.classes.get(x.name) if x.category == "record" else None
         if inner is not None and inner.kind == "exception":
@@ -204,7 +242,8 @@ def assigned_type(f: Field) -> TypeRef:
 def field_problem(f: Field, index: TypeIndex, language: str) -> str:
     """Why a data member cannot be read (or written, when it is not read-only)."""
     return crossing_problem(f.type, True, index, language) or (
-        "" if f.readonly else crossing_problem(assigned_type(f), False, index, language))
+        "" if f.readonly else crossing_problem(assigned_type(f), False, index, language)
+    )
 
 
 def _held_by_value(t: TypeRef) -> list[TypeRef]:
@@ -219,7 +258,13 @@ def _held_by_value(t: TypeRef) -> list[TypeRef]:
 def fixed_field(t: TypeRef, index: TypeIndex) -> bool:
     """Whether a data member of type ``t`` can only be read: it cannot be assigned, or it would
     refer to something of the script's that nothing keeps alive."""
-    if t.category in ("string_view", "span") or t.cpp == "const char*" or t.ref == "pointer":
+    if (
+        t.category in ("string_view", "span")
+        or t.cpp == "const char*"
+        or t.ref == "pointer"
+    ):
         return True
-    return any(x.name in index.classes and not index.classes[x.name].assignable
-               for x in _held_by_value(t))
+    return any(
+        x.name in index.classes and not index.classes[x.name].assignable
+        for x in _held_by_value(t)
+    )

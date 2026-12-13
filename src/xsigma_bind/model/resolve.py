@@ -45,8 +45,15 @@ def _assign_suffixes(functions: list[Function]) -> None:
     for group in groups.values():
         used: dict[str, int] = {}
         for fn in group:
-            suffix = overload_suffix(fn) + ("_const" if fn.const and any(
-                g is not fn and overload_suffix(g) == overload_suffix(fn) for g in group) else "")
+            suffix = overload_suffix(fn) + (
+                "_const"
+                if fn.const
+                and any(
+                    g is not fn and overload_suffix(g) == overload_suffix(fn)
+                    for g in group
+                )
+                else ""
+            )
             n = used.get(suffix, 0)
             used[suffix] = n + 1
             fn.overload_suffix = suffix if n == 0 else f"{suffix}_{n}"
@@ -61,8 +68,9 @@ def _name_enums(module: Module) -> None:
         enum.exposed_name = base + "_type" if naming.pascal(base) in taken else base
 
 
-def _copy_inherited(cls: Class, support: dict[str, Class], index: TypeIndex,
-                    done: set[str]) -> None:
+def _copy_inherited(
+    cls: Class, support: dict[str, Class], index: TypeIndex, done: set[str]
+) -> None:
     """Find the effective exposed bases of ``cls``, and copy the members of its unexposed bases
     into it, as C++ name lookup would find them: a name declared in the class hides the same
     name in every base. A virtual method that is hidden, or whose base is not public, is only
@@ -70,8 +78,11 @@ def _copy_inherited(cls: Class, support: dict[str, Class], index: TypeIndex,
     if cls.qualname in done:
         return
     done.add(cls.qualname)
-    hidden_names = {m.name for m in cls.methods} | set(cls.using_names) \
+    hidden_names = (
+        {m.name for m in cls.methods}
+        | set(cls.using_names)
         | {f.name for f in cls.fields}
+    )
     found: set[str] = set()
     for base in cls.bases:
         public = base.access == "public"
@@ -88,7 +99,8 @@ def _copy_inherited(cls: Class, support: dict[str, Class], index: TypeIndex,
             _copy_inherited(source, support, index, done)
             if public:
                 cls.effective_bases += [
-                    b for b in source.effective_bases if b not in cls.effective_bases]
+                    b for b in source.effective_bases if b not in cls.effective_bases
+                ]
         own = {signature(m) for m in cls.methods}
         for m in source.methods:
             visible = public and not m.override_only and m.name not in hidden_names
@@ -100,15 +112,22 @@ def _copy_inherited(cls: Class, support: dict[str, Class], index: TypeIndex,
             cls.methods.append(cm)
             found.add(m.name)
         for f in source.fields:
-            if public and f.name not in hidden_names and all(f.name != g.name for g in cls.fields):
+            if (
+                public
+                and f.name not in hidden_names
+                and all(f.name != g.name for g in cls.fields)
+            ):
                 cls.fields.append(copy.deepcopy(f))
                 found.add(f.name)
         cls.polymorphic = cls.polymorphic or source.polymorphic
         hidden_names |= found
 
 
-def resolve(module: Module, support: dict[str, Class] | None = None,
-            imported: list[Module] | None = None) -> TypeIndex:
+def resolve(
+    module: Module,
+    support: dict[str, Class] | None = None,
+    imported: list[Module] | None = None,
+) -> TypeIndex:
     support = support or {}
     canonical_order(module)
     _name_enums(module)

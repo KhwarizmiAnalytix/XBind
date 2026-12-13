@@ -31,7 +31,9 @@ VOID = TypeRef("void", "void")
 @needs_libclang
 def test_generated_file_matches_golden(demo) -> None:  # type: ignore[no-untyped-def]
     module, index, _ = demo
-    with pytest.warns(UserWarning, match="apply_twice has no Excel function.*cannot hold a function"):
+    with pytest.warns(
+        UserWarning, match="apply_twice has no Excel function.*cannot hold a function"
+    ):
         files = ExcelBackend().generate(module, index, GenerateOptions())
     spec = OutputSpec(module=module.name, package=module.package, headers=())
     assert sorted(ExcelBackend().outputs(spec)) == sorted(f.path for f in files)
@@ -42,16 +44,36 @@ def test_generated_file_matches_golden(demo) -> None:  # type: ignore[no-untyped
     assert path.read_text(encoding="utf-8") == files[0].content
 
 
-def method(name: str, *params: TypeRef, returns: TypeRef = INT, const: bool = True,
-           excel: str | None = None) -> Function:
-    return Function(name, name, "method", [Param(f"p{i}", t) for i, t in enumerate(params)],
-                    returns, const=const, excel=excel)
+def method(
+    name: str,
+    *params: TypeRef,
+    returns: TypeRef = INT,
+    const: bool = True,
+    excel: str | None = None,
+) -> Function:
+    return Function(
+        name,
+        name,
+        "method",
+        [Param(f"p{i}", t) for i, t in enumerate(params)],
+        returns,
+        const=const,
+        excel=excel,
+    )
 
 
-def plan(*methods: Function, fields: tuple[Field, ...] = ()) \
-        -> tuple[dict[str, ExcelFunction], list[str]]:
-    cls = Class("m::thing", "thing", "thing", "m.h", methods=list(methods), fields=list(fields),
-                default_constructible=True)
+def plan(
+    *methods: Function, fields: tuple[Field, ...] = ()
+) -> tuple[dict[str, ExcelFunction], list[str]]:
+    cls = Class(
+        "m::thing",
+        "thing",
+        "thing",
+        "m.h",
+        methods=list(methods),
+        fields=list(fields),
+        default_constructible=True,
+    )
     module = Module(name="M", namespace="m", prefix="M", classes=[cls])
     sink = DiagnosticSink()
     functions, _ = plan_excel(module, TypeIndex(module), sink)
@@ -61,8 +83,11 @@ def plan(*methods: Function, fields: tuple[Field, ...] = ()) \
 def test_overloads_that_add_parameters_become_one_function() -> None:
     functions, errors = plan(method("f", INT), method("f", INT, DOUBLE), method("f"))
     assert not errors
-    assert {n: len(f.params) for n, f in functions["M.THING.F"].overloads.items()} \
-        == {0: 0, 1: 1, 2: 2}
+    assert {n: len(f.params) for n, f in functions["M.THING.F"].overloads.items()} == {
+        0: 0,
+        1: 1,
+        2: 2,
+    }
 
 
 def test_other_overloads_need_a_name() -> None:
@@ -79,8 +104,11 @@ def test_const_and_non_const_version_are_one_function() -> None:
 
 
 def test_what_only_changes_an_object_is_left_out() -> None:
-    functions, _ = plan(method("reset", returns=VOID, const=False), method("next", const=False),
-                        fields=(Field("x_", "x_", DOUBLE),))
+    functions, _ = plan(
+        method("reset", returns=VOID, const=False),
+        method("next", const=False),
+        fields=(Field("x_", "x_", DOUBLE),),
+    )
     assert set(functions) == {"M.THING.NEXT", "M.THING.X", "M.THING.MAKE"}
 
 

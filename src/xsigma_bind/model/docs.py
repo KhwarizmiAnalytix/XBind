@@ -20,7 +20,7 @@ def _lines(raw: str) -> list[str]:
         s = line.strip()
         for start in ("/**<", "///<", "//!<", "/**", "/*!", "///", "//!", "/*", "//"):
             if s.startswith(start):
-                s = s[len(start):]
+                s = s[len(start) :]
                 break
         s = s.removesuffix("*/").strip()
         if s.startswith("*"):
@@ -38,7 +38,9 @@ def parse_comment(raw: str | None, brief: str | None = None) -> Doc:
         return Doc(brief=(brief or "").strip())
     doc = Doc()
     text: list[str] = []
-    current: tuple[str, str] | None = None  # ("param", name) / ("returns", "") / ("brief", "")
+    current: tuple[str, str] | None = (
+        None  # ("param", name) / ("returns", "") / ("brief", "")
+    )
     for line in _lines(raw):
         m = _TAG.match(line)
         if m:
@@ -96,7 +98,9 @@ def docstring(doc: Doc) -> str:
     """Plain-text docstring (Python, Excel help, Javadoc body)."""
     parts = [p for p in (doc.brief, doc.text) if p]
     if doc.params:
-        parts.append("Args:\n" + "\n".join(f"    {k}: {v}" for k, v in doc.params.items()))
+        parts.append(
+            "Args:\n" + "\n".join(f"    {k}: {v}" for k, v in doc.params.items())
+        )
     if doc.returns:
         parts.append(f"Returns:\n    {doc.returns}")
     return "\n\n".join(parts)

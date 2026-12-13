@@ -19,9 +19,13 @@ def _errors(diags: list[Diagnostic]) -> list[str]:
 def test_missing_expose_names_the_fix() -> None:
     errors = _errors(parse_invalid("missing_expose"))
     assert len(errors) == 1
-    assert "inv::day_count_fraction::fraction uses day_count_context, which is not exposed" \
+    assert (
+        "inv::day_count_fraction::fraction uses day_count_context, which is not exposed"
         in errors[0]
-    assert "mark inv::day_count_context DEMO_EXPOSE or DEMO_HIDE the member" in errors[0]
+    )
+    assert (
+        "mark inv::day_count_context DEMO_EXPOSE or DEMO_HIDE the member" in errors[0]
+    )
     assert "inv/api.h:" in errors[0]
 
 
@@ -44,8 +48,10 @@ def test_non_virtual_diamond_only() -> None:
 
 def test_value_kind_requirements() -> None:
     errors = _errors(parse_invalid("bad_value"))
-    assert any("partial_date is DEMO_VALUE(ymd) but lacks: int day() const" in e
-               for e in errors)
+    assert any(
+        "partial_date is DEMO_VALUE(ymd) but lacks: int day() const" in e
+        for e in errors
+    )
     assert any("unknown value kind 'money'" in e for e in errors)
 
 
@@ -80,8 +86,14 @@ def test_registry_without_unregister() -> None:
     assert not _errors(diags)
     found = [d.format() for d in diags if d.severity is Severity.WARNING]
     assert len(found) == 2
-    assert "inv/api.h:14: warning: inv::registry::register_callback can keep objects" in found[0]
-    assert "inv/api.h:13: warning: inv::registry::register_source can keep objects" in found[1]
+    assert (
+        "inv/api.h:14: warning: inv::registry::register_callback can keep objects"
+        in found[0]
+    )
+    assert (
+        "inv/api.h:13: warning: inv::registry::register_source can keep objects"
+        in found[1]
+    )
     assert "add `static void unregister_source(const std::string& name);`" in found[1]
 
 
@@ -90,7 +102,10 @@ def test_output_parameters() -> None:
     assert len(errors) == 3
     for line, name in ((9, "inv::solve"), (10, "inv::sort"), (13, "inv::reader::next")):
         error = next(e for e in errors if f"inv/api.h:{line}: error: {name} " in e)
-        assert "cannot be used from Python" in error and "the caller would not see" in error
+        assert (
+            "cannot be used from Python" in error
+            and "the caller would not see" in error
+        )
         assert "return the result" in error
 
 
@@ -99,14 +114,17 @@ def test_one_name_for_two_declarations() -> None:
     assert [e.splitlines()[0] for e in errors] == [
         "inv/api.h:4: error: rates::curve and credit::curve both bind as Curve",
         "inv/api.h:5: error: rates::price and credit::price both bind as price",
-        "inv/api.h:6: error: rates::price and credit::price both bind as price"]
+        "inv/api.h:6: error: rates::price and credit::price both bind as price",
+    ]
     assert all('rename one with DEMO_NAME("...")' in e for e in errors)
 
 
 def test_pure_virtual_methods_that_a_script_cannot_implement() -> None:
     errors = _errors(parse_invalid("unimplementable_virtual"))
-    for line, name, why in ((9, "name", "gone when C++ reads it"),
-                            (10, "fill", "changes made through a non-const reference")):
+    for line, name, why in (
+        (9, "name", "gone when C++ reads it"),
+        (10, "fill", "changes made through a non-const reference"),
+    ):
         error = next(e for e in errors if f"implement inv::model::{name}," in e)
         assert f"inv/api.h:{line}: error:" in error and why in error
         assert "give the method an implementation, or remove DEMO_EXTENSIBLE" in error
@@ -123,5 +141,9 @@ def test_private_destructor() -> None:
 def test_ymd_warns_about_a_time_of_day() -> None:
     diags = parse_invalid("value_time_of_day")
     assert not _errors(diags)
-    assert any("inv::timestamp carries a time of day, which DEMO_VALUE(ymd) drops"
-               in d.format() for d in diags if d.severity is Severity.WARNING)
+    assert any(
+        "inv::timestamp carries a time of day, which DEMO_VALUE(ymd) drops"
+        in d.format()
+        for d in diags
+        if d.severity is Severity.WARNING
+    )

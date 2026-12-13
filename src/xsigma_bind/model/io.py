@@ -16,7 +16,7 @@ import json
 import types
 from functools import cache
 from pathlib import Path
-from typing import Any, TypeVar, Union, cast, get_args, get_origin, get_type_hints
+from typing import Any, cast, get_args, get_origin, get_type_hints, TypeVar, Union
 
 from xsigma_bind import SCHEMA_VERSION
 from xsigma_bind.diagnostics import BindError, Diagnostic, Severity
@@ -92,8 +92,14 @@ def canonical_order(module: api.Module) -> api.Module:
 
 
 def dumps(module: api.Module) -> str:
-    return json.dumps(to_dict(canonical_order(copy.deepcopy(module))), indent=2,
-                      ensure_ascii=False) + "\n"
+    return (
+        json.dumps(
+            to_dict(canonical_order(copy.deepcopy(module))),
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n"
+    )
 
 
 def save(module: api.Module, path: Path) -> None:
@@ -108,11 +114,16 @@ def loads(text: str, source: str = "<api.json>") -> api.Module:
     data = json.loads(text)
     version = data.get("schema_version", 1)
     if version != SCHEMA_VERSION:
-        raise BindError([Diagnostic(
-            Severity.ERROR,
-            f"{source} uses api.json schema version {version}; this XsigmaBind reads "
-            f"version {SCHEMA_VERSION}",
-            hint="regenerate it with the same XsigmaBind version")])
+        raise BindError(
+            [
+                Diagnostic(
+                    Severity.ERROR,
+                    f"{source} uses api.json schema version {version}; this XsigmaBind reads "
+                    f"version {SCHEMA_VERSION}",
+                    hint="regenerate it with the same XsigmaBind version",
+                )
+            ]
+        )
     return from_dict(api.Module, data)
 
 

@@ -58,10 +58,24 @@ from xsigma_bind.model.value_kinds import has_invalid
 TEMPLATES = Path(__file__).parent / "templates"
 RUNTIME = Path(__file__).parent / "runtime" / "xsigma_bind_runtime.h"
 
-_BINARY = {"==": "__eq__", "!=": "__ne__", "<": "__lt__", "<=": "__le__", ">": "__gt__",
-           ">=": "__ge__", "+": "__add__", "-": "__sub__", "*": "__mul__", "/": "__truediv__",
-           "%": "__mod__", "+=": "__iadd__", "-=": "__isub__", "*=": "__imul__",
-           "/=": "__itruediv__", "[]": "__getitem__"}
+_BINARY = {
+    "==": "__eq__",
+    "!=": "__ne__",
+    "<": "__lt__",
+    "<=": "__le__",
+    ">": "__gt__",
+    ">=": "__ge__",
+    "+": "__add__",
+    "-": "__sub__",
+    "*": "__mul__",
+    "/": "__truediv__",
+    "%": "__mod__",
+    "+=": "__iadd__",
+    "-=": "__isub__",
+    "*=": "__imul__",
+    "/=": "__itruediv__",
+    "[]": "__getitem__",
+}
 _UNARY = {"-": "__neg__", "+": "__pos__", "~": "__invert__"}
 
 
@@ -138,8 +152,8 @@ _CASTERS = {
             "    if (!(x >= 1 && x < 2958466) || x == 60 || x != std::floor(x))\n"
             "    {\n"
             "        throw value_error(str(src).cast<std::string>() +\n"
-            "            \" is not an Excel date: expected a whole number from 1 (1900-01-01) to \"\n"
-            "            \"2958465 (9999-12-31), except 60\");\n"
+            '            " is not an Excel date: expected a whole number from 1 (1900-01-01) to "\n'
+            '            "2958465 (9999-12-31), except 60");\n'
             "    }\n"
             "    const std::chrono::year_month_day d{\n"
             "        std::chrono::sys_days{std::chrono::year{1899} / 12 / 31} +\n"
@@ -156,20 +170,25 @@ _CASTERS = {
             "const int v = PyDateTime_GET_YEAR(src.ptr()) * 10000 +\n"
             "              PyDateTime_GET_MONTH(src.ptr()) * 100 + PyDateTime_GET_DAY(src.ptr());\n"
             "value = {value};\n"
-            "return true;"),
+            "return true;"
+        ),
         cast=(
             "if (!PyDateTimeAPI) { PyDateTime_IMPORT; }\n"
             "if (!PyDateTimeAPI) { return handle(); }\n"
             "const int v = {wire};\n"
-            "return PyDate_FromDate(v / 10000, v / 100 % 100, v % 100);")),
+            "return PyDate_FromDate(v / 10000, v / 100 % 100, v % 100);"
+        ),
+    ),
     "string": _Caster(
         type_hint="str",
         load=(
             "if (!isinstance<str>(src)) { return false; }\n"
             "const std::string v = src.cast<std::string>();\n"
             "value = {value};\n"
-            "return true;"),
-        cast="return str({wire}).release();"),
+            "return true;"
+        ),
+        cast="return str({wire}).release();",
+    ),
     "double": _Caster(
         type_hint="float",
         load=(
@@ -177,8 +196,10 @@ _CASTERS = {
             "const double v = PyFloat_AsDouble(src.ptr());\n"
             "if (v == -1.0 && PyErr_Occurred()) { PyErr_Clear(); return false; }\n"
             "value = {value};\n"
-            "return true;"),
-        cast="return PyFloat_FromDouble({wire});"),
+            "return true;"
+        ),
+        cast="return PyFloat_FromDouble({wire});",
+    ),
 }
 
 
@@ -218,7 +239,9 @@ class _HeaderView:
 
 
 class _Generator:
-    def __init__(self, module: Module, index: TypeIndex, options: GenerateOptions) -> None:
+    def __init__(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> None:
         self.module = module
         self.index = index
         self.options = options
@@ -276,11 +299,16 @@ class _Generator:
     def policy(self, fn: Function, member: bool) -> str:
         t = fn.returns
         if t.ref in ("lvalue", "pointer") and self.handle_class(t) is not None:
-            return ("py::return_value_policy::reference_internal" if member
-                    else "py::return_value_policy::reference")
+            return (
+                "py::return_value_policy::reference_internal"
+                if member
+                else "py::return_value_policy::reference"
+            )
         return ""
 
-    def checks(self, fn: Function, count: int | None = None, overloaded: bool = False) -> list[str]:
+    def checks(
+        self, fn: Function, count: int | None = None, overloaded: bool = False
+    ) -> list[str]:
         """Attributes that run before and after a call (see ``xsigma_bind_runtime.h``)."""
         first = 0 if fn.kind in ("static", "function") else 1
         changed = [0] if fn.kind in ("method", "operator") and not fn.const else []
@@ -291,16 +319,22 @@ class _Generator:
                 changed.append(i)
         out = []
         if changed:
-            out.append(f"xsb::mutates<{str(overloaded).lower()}, "
-                       f"{', '.join(map(str, changed))}>()")
+            out.append(
+                f"xsb::mutates<{str(overloaded).lower()}, "
+                f"{', '.join(map(str, changed))}>()"
+            )
         t = fn.returns
         if (t.ref in ("lvalue", "pointer") and self.handle_class(t)) or any(
-                x.ref == "pointer" and self.handle_class(x) for x in t.walk()[1:]):
+            x.ref == "pointer" and self.handle_class(x) for x in t.walk()[1:]
+        ):
             out.append(f"xsb::returns<{t.cpp}>()")
         # py::keep_alive counts from 1, and 0 is the result.
         owner = 0 if fn.kind in ("static", "function") else 1
-        out += [f"py::keep_alive<{owner}, {i + 1}>()" for i, p in enumerate(params, first)
-                if p.kept]
+        out += [
+            f"py::keep_alive<{owner}, {i + 1}>()"
+            for i, p in enumerate(params, first)
+            if p.kept
+        ]
         if fn.threadsafe:
             # THREADSAFE members run without the GIL, so C++ worker threads they start
             # can call script overrides (which take the GIL) without deadlocking.
@@ -314,7 +348,9 @@ class _Generator:
             return f"static_cast<{fn.returns.cpp} (*)({args})>(&{target})"
         cls_name = fn.inherited_from or owner
         const = " const" if fn.const else ""
-        return f"static_cast<{fn.returns.cpp} ({cls_name}::*)({args}){const}>(&{target})"
+        return (
+            f"static_cast<{fn.returns.cpp} ({cls_name}::*)({args}){const}>(&{target})"
+        )
 
     def function(self, owner: str, fn: Function, free: bool = False) -> str:
         """The C++ callable to bind."""
@@ -322,8 +358,11 @@ class _Generator:
         if prop:
             call = self.lambda_call(owner, fn, len(fn.params))
             write = ", true" if fn.params else ""
-            return call.replace("{ ", f'{{ const xsb::native_property xsb_call(xsb_self, "{prop}"'
-                                f"{write}); ", 1)
+            return call.replace(
+                "{ ",
+                f'{{ const xsb::native_property xsb_call(xsb_self, "{prop}"{write}); ',
+                1,
+            )
         if fn.introduced or fn.ref_qualifier:
             return self.lambda_call(owner, fn, len(fn.params))
         return self.fnptr(owner, fn, free)
@@ -333,37 +372,63 @@ class _Generator:
         the defaults (used when a default cannot be written in generated code)."""
         params = fn.params[:count]
         decl = ", ".join(f"{p.type.cpp} xsb_a{i}" for i, p in enumerate(params))
-        fwd = ", ".join(f"std::forward<{p.type.cpp}>(xsb_a{i})" for i, p in enumerate(params))
+        fwd = ", ".join(
+            f"std::forward<{p.type.cpp}>(xsb_a{i})" for i, p in enumerate(params)
+        )
         if fn.kind == "function":
             return f"[]({decl}) -> decltype(auto) {{ return {fn.qualname}({fwd}); }}"
         if fn.kind == "static":
-            return f"[]({decl}) -> decltype(auto) {{ return {owner}::{fn.name}({fwd}); }}"
+            return (
+                f"[]({decl}) -> decltype(auto) {{ return {owner}::{fn.name}({fwd}); }}"
+            )
         self_t = f"const {owner}&" if fn.const else f"{owner}&"
         sep = ", " if decl else ""
-        return (f"[]({self_t} xsb_self{sep}{decl}) -> decltype(auto) "
-                f"{{ return xsb_self.{fn.name}({fwd}); }}")
+        return (
+            f"[]({self_t} xsb_self{sep}{decl}) -> decltype(auto) "
+            f"{{ return xsb_self.{fn.name}({fwd}); }}"
+        )
 
-    def def_lines(self, method: str, name: str, owner: str, fn: Function,
-                  extra: tuple[str, ...] = (), free: bool = False,
-                  overloaded: bool = False) -> list[str]:
+    def def_lines(
+        self,
+        method: str,
+        name: str,
+        owner: str,
+        fn: Function,
+        extra: tuple[str, ...] = (),
+        free: bool = False,
+        overloaded: bool = False,
+    ) -> list[str]:
         doc = _cstr(docstring(fn.doc))
         policy = self.policy(fn, member=not free and fn.kind != "static")
         counts = self.counts(fn)
         lines = []
         for n in counts:
-            call = (self.lambda_call(owner, fn, n) if _has_opaque(fn)
-                    else self.function(owner, fn, free))
-            parts = [f'"{name}"', call, *self.arg_list(fn, n), *extra,
-                     *([policy] if policy else []),
-                     *self.checks(fn, n, overloaded or len(counts) > 1), doc]
+            call = (
+                self.lambda_call(owner, fn, n)
+                if _has_opaque(fn)
+                else self.function(owner, fn, free)
+            )
+            parts = [
+                f'"{name}"',
+                call,
+                *self.arg_list(fn, n),
+                *extra,
+                *([policy] if policy else []),
+                *self.checks(fn, n, overloaded or len(counts) > 1),
+                doc,
+            ]
             lines.append(f"{method}({', '.join(parts)});")
         return lines
 
     # ------------------------------------------------------------- enums
     def enum_code(self, enum: Enum, scope: str) -> str:
         py = naming.pascal(enum.exposed_name)
-        lines = [(f'py::native_enum<{enum.qualname}>({scope}, "{py}", "enum.Enum", '
-                 f'{_cstr(docstring(enum.doc))})')]
+        lines = [
+            (
+                f'py::native_enum<{enum.qualname}>({scope}, "{py}", "enum.Enum", '
+                f"{_cstr(docstring(enum.doc))})"
+            )
+        ]
         for v in enum.values:
             doc = f", {_cstr(v.doc)}" if v.doc else ""
             lines.append(f'    .value("{v.name}", {enum.qualname}::{v.name}{doc})')
@@ -372,16 +437,22 @@ class _Generator:
 
     # ------------------------------------------------------------- classes
     def trampoline(self, cls: Class, tname: str) -> str:
-        lines = [f"class {tname} : public {cls.qualname}, public py::trampoline_self_life_support",
-                 "{", "public:", f"    using xsb_base = {cls.qualname};"]
+        lines = [
+            f"class {tname} : public {cls.qualname}, public py::trampoline_self_life_support",
+            "{",
+            "public:",
+            f"    using xsb_base = {cls.qualname};",
+        ]
         declared = False
         for ctor in cls.constructors:
             counts = arities(ctor) if _has_opaque(ctor) else [len(ctor.params)]
             for n in counts:
                 params = ctor.params[:n]
                 decl = ", ".join(f"{p.type.cpp} xsb_a{i}" for i, p in enumerate(params))
-                fwd = ", ".join(f"std::forward<{p.type.cpp}>(xsb_a{i})"
-                                for i, p in enumerate(params))
+                fwd = ", ".join(
+                    f"std::forward<{p.type.cpp}>(xsb_a{i})"
+                    for i, p in enumerate(params)
+                )
                 explicit = "explicit " if n == 1 else ""
                 lines.append(f"    {explicit}{tname}({decl}) : xsb_base({fwd}) {{}}")
                 declared = True
@@ -397,8 +468,13 @@ class _Generator:
         derived class, or the changes that the script makes."""
         t = p.type
         cls = self.handle_class(t)
-        return cls is not None and (t.ref == "pointer" or (t.ref == "lvalue" and (
-            not t.const or cls.polymorphic or not cls.copyable)))
+        return cls is not None and (
+            t.ref == "pointer"
+            or (
+                t.ref == "lvalue"
+                and (not t.const or cls.polymorphic or not cls.copyable)
+            )
+        )
 
     def override(self, cls: Class, i: int, m: Function, owner: str) -> list[str]:
         """The definition of one virtual method in a forwarding class."""
@@ -411,45 +487,90 @@ class _Generator:
         base = implementation_scope(cls, m, owner)
         if base == cls.qualname:
             base = "xsb_base"
-        passed = [f"xsb_lease.pass<{p.type.cpp}>({a})" if self.lent(p)
-                  else f"std::move({a})" if self.handle_class(p.type) and not p.type.ref
-                  else a for p, a in zip(m.params, plain)]
-        fallback = [(f'pybind11::pybind11_fail("Tried to call pure virtual function '
-                    f'\\"{cls.qualname}::{m.exposed_name}\\"");')] if m.pure \
+        passed = [
+            f"xsb_lease.pass<{p.type.cpp}>({a})"
+            if self.lent(p)
+            else f"std::move({a})"
+            if self.handle_class(p.type) and not p.type.ref
+            else a
+            for p, a in zip(m.params, plain)
+        ]
+        fallback = (
+            [
+                (
+                    f'pybind11::pybind11_fail("Tried to call pure virtual function '
+                    f'\\"{cls.qualname}::{m.exposed_name}\\"");'
+                )
+            ]
+            if m.pure
             else [f"return {base}::{m.name}({args});"]
+        )
         prop = self.property_of(m, owner)
         if prop:
             write = ", true" if m.params else ""
-            call = "xsb_override.set(xsb_a0); return;" if m.params \
+            call = (
+                "xsb_override.set(xsb_a0); return;"
+                if m.params
                 else f"return xsb_override.get<xsb_ret_{i}>();"
-            body = ["{",
-                    (f'    const xsb::property_override xsb_override('
-                    f'static_cast<const xsb_base*>(this), "{prop}"{write});'),
-                    f"    if (xsb_override) {{ {call} }}", "}", *fallback]
+            )
+            body = [
+                "{",
+                (
+                    f"    const xsb::property_override xsb_override("
+                    f'static_cast<const xsb_base*>(this), "{prop}"{write});'
+                ),
+                f"    if (xsb_override) {{ {call} }}",
+                "}",
+                *fallback,
+            ]
         elif passed != plain or base != "xsb_base":
-            body = [*(["xsb::lease xsb_lease;"] if any(map(self.lent, m.params)) else []),
-                    (f"PYBIND11_OVERRIDE_IMPL(xsb_ret_{i}, xsb_base, "
-                    f'"{m.exposed_name}", {", ".join(passed)});'), *fallback]
+            body = [
+                *(["xsb::lease xsb_lease;"] if any(map(self.lent, m.params)) else []),
+                (
+                    f"PYBIND11_OVERRIDE_IMPL(xsb_ret_{i}, xsb_base, "
+                    f'"{m.exposed_name}", {", ".join(passed)});'
+                ),
+                *fallback,
+            ]
         else:
-            macro = "PYBIND11_OVERRIDE_PURE_NAME" if m.pure else "PYBIND11_OVERRIDE_NAME"
-            body = [f'{macro}(xsb_ret_{i}, xsb_base, "{m.exposed_name}", {m.name}, {args});']
+            macro = (
+                "PYBIND11_OVERRIDE_PURE_NAME" if m.pure else "PYBIND11_OVERRIDE_NAME"
+            )
+            body = [
+                f'{macro}(xsb_ret_{i}, xsb_base, "{m.exposed_name}", {m.name}, {args});'
+            ]
         if m.noexcept:
             # An exception cannot leave a noexcept method: report it, then terminate
             # exactly as C++ would, instead of returning a made-up value.
-            body = ["try", "{", *(f"    {line}" for line in body), "}",
-                    "catch (py::error_already_set& e)", "{",
-                    "    py::gil_scoped_acquire xsb_gil;",
-                    f'    e.discard_as_unraisable("{cls.qualname}::{m.name}");', "}",
-                    "std::terminate();"]
-        return [f"    using xsb_ret_{i} = {m.returns.cpp};",
-                f"    {m.returns.cpp} {m.name}({decl}){const}{ref}{noexcept} override", "    {",
-                *(f"        {line}" for line in body), "    }"]
+            body = [
+                "try",
+                "{",
+                *(f"    {line}" for line in body),
+                "}",
+                "catch (py::error_already_set& e)",
+                "{",
+                "    py::gil_scoped_acquire xsb_gil;",
+                f'    e.discard_as_unraisable("{cls.qualname}::{m.name}");',
+                "}",
+                "std::terminate();",
+            ]
+        return [
+            f"    using xsb_ret_{i} = {m.returns.cpp};",
+            f"    {m.returns.cpp} {m.name}({decl}){const}{ref}{noexcept} override",
+            "    {",
+            *(f"        {line}" for line in body),
+            "    }",
+        ]
 
     def property_of(self, m: Function, owner: str) -> str:
         """Name of the Python property that reads or writes through this virtual method."""
         if _is_getter(m):
             return m.exposed_name
-        if m.name.startswith("set_") and len(m.params) == 1 and m.returns.category == "void":
+        if (
+            m.name.startswith("set_")
+            and len(m.params) == 1
+            and m.returns.category == "void"
+        ):
             cls = self.index.classes.get(owner)
             for g in cls.methods if cls else ():
                 if _is_getter(g) and "set_" + g.name == m.name:
@@ -461,10 +582,18 @@ class _Generator:
         py = self.py_names[cls.qualname]
         tname = f"xsb_trampoline_{cid}" if cls.extensible else ""
         bases = [b for b in cls.effective_bases if b in self.index.classes]
-        holder = ", ".join([cls.qualname, *([tname] if tname else []), *bases, "py::smart_holder"])
-        view = _ClassView(cls=cls, py_name=py, id=cid, scope=self.scope_of(cls.qualname),
-                          holder_args=holder, trampoline=tname,
-                          doc=_cstr(docstring(cls.doc)))
+        holder = ", ".join(
+            [cls.qualname, *([tname] if tname else []), *bases, "py::smart_holder"]
+        )
+        view = _ClassView(
+            cls=cls,
+            py_name=py,
+            id=cid,
+            scope=self.scope_of(cls.qualname),
+            holder_args=holder,
+            trampoline=tname,
+            doc=_cstr(docstring(cls.doc)),
+        )
         if tname:
             view.trampoline_code = self.trampoline(cls, tname)
         for eq in cls.enums:
@@ -482,20 +611,30 @@ class _Generator:
         for m in cls.methods:
             t = m.returns
             shared = t.category == "shared_ptr" and not t.ref and t.args[0].name == q
-            if m.name != "from_string" or m.kind != "static" or not _for_python(m.only) \
-                    or _has_opaque(m) or not (shared or (t.category == "record" and t.name == q)) \
-                    or not m.params or m.params[0].type.category not in ("string", "string_view") \
-                    or any(p.default is None for p in m.params[1:]):
+            if (
+                m.name != "from_string"
+                or m.kind != "static"
+                or not _for_python(m.only)
+                or _has_opaque(m)
+                or not (shared or (t.category == "record" and t.name == q))
+                or not m.params
+                or m.params[0].type.category not in ("string", "string_view")
+                or any(p.default is None for p in m.params[1:])
+            ):
                 continue
             decl = ", ".join(f"{p.type.cpp} xsb_a{i}" for i, p in enumerate(m.params))
-            fwd = ", ".join(f"std::forward<{p.type.cpp}>(xsb_a{i})"
-                            for i, p in enumerate(m.params))
+            fwd = ", ".join(
+                f"std::forward<{p.type.cpp}>(xsb_a{i})" for i, p in enumerate(m.params)
+            )
             make = f"{q}::from_string({fwd})"
             if shared:  # an object that the script makes is its own, so not read-only
                 make = f"std::const_pointer_cast<{q}>({make})"
             release = "py::gil_scoped_release xsb_release; " if m.threadsafe else ""
-            parts = [f"py::init([]({decl}) {{ {release}return {make}; }})", *self.arg_list(m),
-                     _cstr(docstring(m.doc))]
+            parts = [
+                f"py::init([]({decl}) {{ {release}return {make}; }})",
+                *self.arg_list(m),
+                _cstr(docstring(m.doc)),
+            ]
             out.append(f"cls.def({', '.join(parts)});")
         return out
 
@@ -510,13 +649,23 @@ class _Generator:
                 init = "py::init_alias" if alias else "py::init"
                 for n in self.counts(ctor):
                     types = ", ".join(p.type.cpp for p in ctor.params[:n])
-                    parts = [f"{init}<{types}>()", *self.arg_list(ctor, n),
-                             *self.checks(ctor, n, overloaded=True), _cstr(docstring(ctor.doc))]
+                    parts = [
+                        f"{init}<{types}>()",
+                        *self.arg_list(ctor, n),
+                        *self.checks(ctor, n, overloaded=True),
+                        _cstr(docstring(ctor.doc)),
+                    ]
                     out.append(f"cls.def({', '.join(parts)});")
         out += self.from_string_constructor(cls)
-        methods = [m for m in cls.methods if not m.override_only and _for_python(m.only)]
+        methods = [
+            m for m in cls.methods if not m.override_only and _for_python(m.only)
+        ]
         names = {m.name for m in methods}
-        setters = {m.name: m for m in methods if m.name.startswith("set_") and len(m.params) == 1}
+        setters = {
+            m.name: m
+            for m in methods
+            if m.name.startswith("set_") and len(m.params) == 1
+        }
         used_setters: set[str] = set()
         bound = Counter(m.exposed_name for m in methods)
         for m in methods:
@@ -531,25 +680,42 @@ class _Generator:
             if m.kind == "operator" or _is_getter(m) or m.name in used_setters:
                 continue
             method = "cls.def_static" if m.kind == "static" else "cls.def"
-            out += self.def_lines(method, m.exposed_name, q, m,
-                                  overloaded=bound[m.exposed_name] > 1)
+            out += self.def_lines(
+                method, m.exposed_name, q, m, overloaded=bound[m.exposed_name] > 1
+            )
         if "operator<=>" in names:
-            for op, dunder in (("<", "__lt__"), ("<=", "__le__"), (">", "__gt__"),
-                               (">=", "__ge__")):
+            for op, dunder in (
+                ("<", "__lt__"),
+                ("<=", "__le__"),
+                (">", "__gt__"),
+                (">=", "__ge__"),
+            ):
                 if f"operator{op}" not in names:
-                    out.append(f'cls.def("{dunder}", [](const {q}& a, const {q}& b) '
-                               f"{{ return a {op} b; }}, py::is_operator());")
+                    out.append(
+                        f'cls.def("{dunder}", [](const {q}& a, const {q}& b) '
+                        f"{{ return a {op} b; }}, py::is_operator());"
+                    )
         for m in methods:
-            if m.name == "to_string" and m.kind == "method" and not m.params \
-                    and m.returns.category in ("string", "string_view"):
-                out.append(f'cls.def("__str__", [](const {q}& self) '
-                           f"{{ return std::string(self.to_string()); }}{_guard(m)});")
-                out.append(f'cls.def("__repr__", [](const {q}& self) '
-                           f'{{ return "<{view.py_name} " + std::string(self.to_string()) + ">"; }}'
-                           f"{_guard(m)});")
+            if (
+                m.name == "to_string"
+                and m.kind == "method"
+                and not m.params
+                and m.returns.category in ("string", "string_view")
+            ):
+                out.append(
+                    f'cls.def("__str__", [](const {q}& self) '
+                    f"{{ return std::string(self.to_string()); }}{_guard(m)});"
+                )
+                out.append(
+                    f'cls.def("__repr__", [](const {q}& self) '
+                    f'{{ return "<{view.py_name} " + std::string(self.to_string()) + ">"; }}'
+                    f"{_guard(m)});"
+                )
             if m.name == "hash" and m.kind == "method" and not m.params:
-                out.append(f'cls.def("__hash__", [](const {q}& self) '
-                           f"{{ return static_cast<py::ssize_t>(self.hash()); }}{_guard(m)});")
+                out.append(
+                    f'cls.def("__hash__", [](const {q}& self) '
+                    f"{{ return static_cast<py::ssize_t>(self.hash()); }}{_guard(m)});"
+                )
         for f in cls.fields:
             if not _for_python(f.only):
                 continue
@@ -557,14 +723,23 @@ class _Generator:
             if f.no_pointer:
                 out.append(self.accessors(q, f, name))
                 continue
-            part = f.readonly and not f.type.const and self.handle_class(f.type) is not None
+            part = (
+                f.readonly
+                and not f.type.const
+                and self.handle_class(f.type) is not None
+            )
             if not f.static and (part or not f.readonly):
-                out.append(f'xsb::{"def_part" if part else "def_field"}(cls, "{name}", &{q}::{f.name}, '
-                           f"{_cstr(docstring(f.doc))});")
+                out.append(
+                    f'xsb::{"def_part" if part else "def_field"}(cls, "{name}", &{q}::{f.name}, '
+                    f"{_cstr(docstring(f.doc))});"
+                )
                 continue
-            kind = ("def_readonly" if f.readonly else "def_readwrite") + \
-                ("_static" if f.static else "")
-            out.append(f'cls.{kind}("{name}", &{q}::{f.name}, {_cstr(docstring(f.doc))});')
+            kind = ("def_readonly" if f.readonly else "def_readwrite") + (
+                "_static" if f.static else ""
+            )
+            out.append(
+                f'cls.{kind}("{name}", &{q}::{f.name}, {_cstr(docstring(f.doc))});'
+            )
         for fn in self.module.functions:
             if fn.name.startswith("operator") and fn.params and _for_python(fn.only):
                 owner = self.handle_class(fn.params[0].type)
@@ -581,13 +756,19 @@ class _Generator:
             call = f"xsb::getter<{q}>({', '.join([call, *checks])})"
             tail = ["py::return_value_policy::reference_internal", doc]
         if put is None:
-            return (f'cls.def_property_readonly("{get.exposed_name}", '
-                    f"{', '.join([call, *tail])});")
-        none = put.params[0].type.category == "shared_ptr" and not put.params[0].nullable
+            return (
+                f'cls.def_property_readonly("{get.exposed_name}", '
+                f"{', '.join([call, *tail])});"
+            )
+        none = (
+            put.params[0].type.category == "shared_ptr" and not put.params[0].nullable
+        )
         extra = ["py::is_method(cls)", 'py::arg("value").none(false)'] if none else []
         write = f"xsb::setter<{q}>({', '.join([self.function(q, put), *extra, *self.checks(put)])})"
-        return (f'cls.def_property("{get.exposed_name}", '
-                f"{', '.join([call, write, *tail])});")
+        return (
+            f'cls.def_property("{get.exposed_name}", '
+            f"{', '.join([call, write, *tail])});"
+        )
 
     def accessors(self, q: str, f: Field, name: str) -> str:
         """A data member that has no member pointer."""
@@ -596,26 +777,43 @@ class _Generator:
         result = f"{'const ' if f.readonly else ''}{value}&" if by_ref else value
         self_t = f"const {q}&" if f.readonly or not by_ref else f"{q}&"
         part = ", xsb::part_of_self()" if by_ref else ""
-        get = (f"py::cpp_function([]({self_t} xsb_self) -> {result} {{ return xsb_self.{f.name}; }}, "
-               f"py::is_method(cls){part})")
-        put = "" if f.readonly else (
-            f"py::cpp_function([]({q}& xsb_self, const {value}& xsb_value) "
-            f"{{ xsb_self.{f.name} = xsb_value; }}, py::is_method(cls), xsb::mutates<false, 0>()), ")
+        get = (
+            f"py::cpp_function([]({self_t} xsb_self) -> {result} {{ return xsb_self.{f.name}; }}, "
+            f"py::is_method(cls){part})"
+        )
+        put = (
+            ""
+            if f.readonly
+            else (
+                f"py::cpp_function([]({q}& xsb_self, const {value}& xsb_value) "
+                f"{{ xsb_self.{f.name} = xsb_value; }}, py::is_method(cls), xsb::mutates<false, 0>()), "
+            )
+        )
         kind = "def_property_readonly" if f.readonly else "def_property"
-        return (f'cls.{kind}("{name}", {get}, {put}'
-                f"py::return_value_policy::reference_internal, {_cstr(docstring(f.doc))});")
+        return (
+            f'cls.{kind}("{name}", {get}, {put}'
+            f"py::return_value_policy::reference_internal, {_cstr(docstring(f.doc))});"
+        )
 
     def operator(self, cls: Class, m: Function, overloaded: bool) -> list[str]:
         sym = naming.operator_symbol(m.name) or ""
         if sym == "()":
-            return self.def_lines("cls.def", "__call__", cls.qualname, m, overloaded=overloaded)
+            return self.def_lines(
+                "cls.def", "__call__", cls.qualname, m, overloaded=overloaded
+            )
         if sym == "<=>":
             return []
         dunder = _UNARY.get(sym) if not m.params else _BINARY.get(sym)
         if dunder is None:
             return []
-        return self.def_lines("cls.def", dunder, cls.qualname, m, ("py::is_operator()",),
-                              overloaded=overloaded)
+        return self.def_lines(
+            "cls.def",
+            dunder,
+            cls.qualname,
+            m,
+            ("py::is_operator()",),
+            overloaded=overloaded,
+        )
 
     def free_operator(self, cls: Class, fn: Function) -> list[str]:
         sym = naming.operator_symbol(fn.name) or ""
@@ -623,9 +821,14 @@ class _Generator:
         if dunder is None:
             return []
         policy = self.policy(fn, member=False)
-        parts = [f'"{dunder}"', self.fnptr("", fn, free=True), "py::is_operator()",
-                 *([policy] if policy else []), *self.checks(fn, overloaded=True),
-                 _cstr(docstring(fn.doc))]
+        parts = [
+            f'"{dunder}"',
+            self.fnptr("", fn, free=True),
+            "py::is_operator()",
+            *([policy] if policy else []),
+            *self.checks(fn, overloaded=True),
+            _cstr(docstring(fn.doc)),
+        ]
         return [f"cls.def({', '.join(parts)});"]
 
     # ------------------------------------------------------------- module
@@ -636,10 +839,14 @@ class _Generator:
                 continue
             for r in registrations(cls):
                 if r.unregister is not None:
-                    out.append({"cls": self.py_names[cls.qualname],
-                                "register": r.register.name,
-                                "unregister": r.unregister.name,
-                                "key": _pyarg(r.register.params[0].name)})
+                    out.append(
+                        {
+                            "cls": self.py_names[cls.qualname],
+                            "register": r.register.name,
+                            "unregister": r.unregister.name,
+                            "key": _pyarg(r.register.params[0].name),
+                        }
+                    )
         return out
 
     def casters(self) -> tuple[list[str], list[str]]:
@@ -664,17 +871,31 @@ class _Generator:
                 none_hint = " | None" if nullable else ""
                 hint = f'const_name("{caster.type_hint}{none_hint}")'
                 if caster.argument_hint:
-                    hint = (f'io_name("{caster.argument_hint}{none_hint}", '
-                            f'"{caster.type_hint}{none_hint}")')
+                    hint = (
+                        f'io_name("{caster.argument_hint}{none_hint}", '
+                        f'"{caster.type_hint}{none_hint}")'
+                    )
                 t = cls.qualname
                 load = caster.load.replace("{value}", kind.unpack(t, "v"))
                 cast = caster.cast.replace("{wire}", kind.pack("src"))
-                none_load = (f"if (src.is_none()) {{ value = {t}(); return true; }}\n"
-                             if nullable else "")
-                none_cast = "if (src.invalid()) { return none().release(); }\n" if nullable else ""
-                blocks.append(_CASTER.format(
-                    T=t, hint=hint,
-                    load=_indent(none_load + load, 8), cast=_indent(none_cast + cast, 8)))
+                none_load = (
+                    f"if (src.is_none()) {{ value = {t}(); return true; }}\n"
+                    if nullable
+                    else ""
+                )
+                none_cast = (
+                    "if (src.invalid()) { return none().release(); }\n"
+                    if nullable
+                    else ""
+                )
+                blocks.append(
+                    _CASTER.format(
+                        T=t,
+                        hint=hint,
+                        load=_indent(none_load + load, 8),
+                        cast=_indent(none_cast + cast, 8),
+                    )
+                )
         return includes, blocks
 
     def run(self) -> list[GeneratedFile]:
@@ -683,10 +904,18 @@ class _Generator:
         ext = extension_name(module)
         headers = {h: _HeaderView(h, naming.header_id(h)) for h in module.headers}
         for enum in module.enums:
-            if enum.parent is None and _for_python(enum.only) and enum.header in headers:
+            if (
+                enum.parent is None
+                and _for_python(enum.only)
+                and enum.header in headers
+            ):
                 hv = headers[enum.header]
-                hv.enums.append((f"xsb_enum_{naming.identifier(enum.qualname)}",
-                                 self.enum_code(enum, "m")))
+                hv.enums.append(
+                    (
+                        f"xsb_enum_{naming.identifier(enum.qualname)}",
+                        self.enum_code(enum, "m"),
+                    )
+                )
         ordered = ordered_classes(module, "python")
         views = {c.qualname: self.class_view(c) for c in ordered}
         ext_hooks = self.extension_hooks()
@@ -701,47 +930,106 @@ class _Generator:
             if fn.name.startswith("operator"):
                 owner = self.handle_class(fn.params[0].type) if fn.params else None
                 if owner is None or not self.index.is_local(owner.qualname):
-                    self.diags.append(Diagnostic(
-                        Severity.WARNING, f"{fn.qualname}: free operators are bound on the "
-                        "class of their first parameter, which is not an exposed local class; "
-                        "skipped for Python", fn.location.file, fn.location.line))
+                    self.diags.append(
+                        Diagnostic(
+                            Severity.WARNING,
+                            f"{fn.qualname}: free operators are bound on the "
+                            "class of their first parameter, which is not an exposed local class; "
+                            "skipped for Python",
+                            fn.location.file,
+                            fn.location.line,
+                        )
+                    )
                 continue
             headers[fn.location.file].functions += self.def_lines(
-                "m.def", fn.exposed_name, "", fn, free=True,
-                overloaded=bound[fn.exposed_name] > 1)
+                "m.def",
+                fn.exposed_name,
+                "",
+                fn,
+                free=True,
+                overloaded=bound[fn.exposed_name] > 1,
+            )
         for hv in headers.values():
             self.add_types(hv)
         includes, casters = self.casters()
         ctx: dict[str, Any] = {"version": __version__, "module": module, "ext": ext}
-        files = [GeneratedFile("cpp/xsigma_bind_runtime.h", RUNTIME.read_text(encoding="utf-8")),
-                 GeneratedFile("cpp/xsigma_bind_casters.h", env.get_template(
-            "casters.h.j2").render(ctx, includes=includes, casters=casters))]
+        files = [
+            GeneratedFile(
+                "cpp/xsigma_bind_runtime.h", RUNTIME.read_text(encoding="utf-8")
+            ),
+            GeneratedFile(
+                "cpp/xsigma_bind_casters.h",
+                env.get_template("casters.h.j2").render(
+                    ctx, includes=includes, casters=casters
+                ),
+            ),
+        ]
         for hv in headers.values():
-            files.append(GeneratedFile(f"cpp/{hv.id}.cpp", env.get_template(
-                "header.cpp.j2").render(ctx, h=hv)))
+            files.append(
+                GeneratedFile(
+                    f"cpp/{hv.id}.cpp",
+                    env.get_template("header.cpp.j2").render(ctx, h=hv),
+                )
+            )
         top_enums = [name for hv in headers.values() for name, _ in hv.enums]
-        files.append(GeneratedFile("cpp/module.cpp", env.get_template("module.cpp.j2").render(
-            ctx, headers=[hv for hv in headers.values() if not hv.empty], top_enums=top_enums,
-            classes=list(views.values()), exceptions=self.exceptions(),
-            modules=[self.build_view(m) for m in [*self.index.imported, module]],
-            doc=docstring(module_doc(module)))))
+        files.append(
+            GeneratedFile(
+                "cpp/module.cpp",
+                env.get_template("module.cpp.j2").render(
+                    ctx,
+                    headers=[hv for hv in headers.values() if not hv.empty],
+                    top_enums=top_enums,
+                    classes=list(views.values()),
+                    exceptions=self.exceptions(),
+                    modules=[
+                        self.build_view(m) for m in [*self.index.imported, module]
+                    ],
+                    doc=docstring(module_doc(module)),
+                ),
+            )
+        )
         pkg_dir = "python/" + package_name(module).replace(".", "/")
         py_ext = self.python_extensions()
-        public = sorted({*(v.py_name for v in views.values() if v.scope == "m"),
-                         *(self.py_names[c.qualname] for c in module.classes
-                           if c.kind == "exception" and _for_python(c.only)),
-                         *(naming.pascal(e.exposed_name) for e in module.enums
-                           if e.parent is None and _for_python(e.only)),
-                         *(f.exposed_name for f in module.functions
-                           if _for_python(f.only) and not f.name.startswith("operator"))})
-        files.append(GeneratedFile(f"{pkg_dir}/__init__.py", env.get_template(
-            "__init__.py.j2").render(ctx, names=public, registries=self.registries(),
-                                     dependencies=[package_name(m) for m in self.index.imported],
-                                     extensions=py_ext,
-                                     package=package_name(module))))
+        public = sorted(
+            {
+                *(v.py_name for v in views.values() if v.scope == "m"),
+                *(
+                    self.py_names[c.qualname]
+                    for c in module.classes
+                    if c.kind == "exception" and _for_python(c.only)
+                ),
+                *(
+                    naming.pascal(e.exposed_name)
+                    for e in module.enums
+                    if e.parent is None and _for_python(e.only)
+                ),
+                *(
+                    f.exposed_name
+                    for f in module.functions
+                    if _for_python(f.only) and not f.name.startswith("operator")
+                ),
+            }
+        )
+        files.append(
+            GeneratedFile(
+                f"{pkg_dir}/__init__.py",
+                env.get_template("__init__.py.j2").render(
+                    ctx,
+                    names=public,
+                    registries=self.registries(),
+                    dependencies=[package_name(m) for m in self.index.imported],
+                    extensions=py_ext,
+                    package=package_name(module),
+                ),
+            )
+        )
         for item in py_ext:
-            files.append(GeneratedFile(f"{pkg_dir}/_extensions/{item['module']}.py",
-                                       Path(item["path"]).read_text(encoding="utf-8")))
+            files.append(
+                GeneratedFile(
+                    f"{pkg_dir}/_extensions/{item['module']}.py",
+                    Path(item["path"]).read_text(encoding="utf-8"),
+                )
+            )
         if py_ext:
             files.append(GeneratedFile(f"{pkg_dir}/_extensions/__init__.py", ""))
         if any(d.severity is Severity.ERROR for d in self.diags):
@@ -773,8 +1061,9 @@ class _Generator:
                 if self.handle_class(x):
                     objects.add(x.name)
                 if x.category == "function" or (
-                        x.category in ("vector", "map", "optional", "tuple")
-                        and any(y.category == "shared_ptr" for y in x.walk())):
+                    x.category in ("vector", "map", "optional", "tuple")
+                    and any(y.category == "shared_ptr" for y in x.walk())
+                ):
                     nested[x.base_cpp] = x
         for view in hv.classes:
             for b in view.cls.effective_bases:
@@ -787,41 +1076,67 @@ class _Generator:
             return
         for name in sorted(objects):
             for q in (name, f"const {name}"):
-                hv.converters.append((f"std::shared_ptr<{q}>", f"xsigma_bind::shared_caster<{q}>"))
+                hv.converters.append(
+                    (f"std::shared_ptr<{q}>", f"xsigma_bind::shared_caster<{q}>")
+                )
         # A type comes after the types inside it, whose converters it uses.
         for cpp, t in sorted(nested.items(), key=lambda kv: (len(kv[1].walk()), kv[0])):
             args = ", ".join(a.cpp for a in t.args)
-            caster = {"function": f"function_caster<{args}>",
-                      "vector": f"list_caster<{cpp}, {args}>",
-                      "optional": f"optional_caster<{cpp}>",
-                      "map": f"map_caster<{cpp}, {args}>",
-                      "tuple": f"tuple_caster<{cpp.partition('<')[0]}, {args}>"}[t.category]
-            hv.converters.append((cpp, f"xsigma_bind::{caster}" if t.category == "function"
-                                  else f"xsigma_bind::container_caster<{cpp}, {caster}>"))
+            caster = {
+                "function": f"function_caster<{args}>",
+                "vector": f"list_caster<{cpp}, {args}>",
+                "optional": f"optional_caster<{cpp}>",
+                "map": f"map_caster<{cpp}, {args}>",
+                "tuple": f"tuple_caster<{cpp.partition('<')[0]}, {args}>",
+            }[t.category]
+            hv.converters.append(
+                (
+                    cpp,
+                    f"xsigma_bind::{caster}"
+                    if t.category == "function"
+                    else f"xsigma_bind::container_caster<{cpp}, {caster}>",
+                )
+            )
 
     def build_view(self, mod: Module) -> dict[str, Any]:
         """What a module checks when it imports another one."""
         classes = [c for c in mod.classes if c.kind != "exception"]
-        return {"package": package_name(mod), "ext": extension_name(mod),
-                "digest": mod.headers_digest, "classes": sorted(c.qualname for c in classes),
-                "includes": sorted({c.header for c in mod.classes})}
+        return {
+            "package": package_name(mod),
+            "ext": extension_name(mod),
+            "digest": mod.headers_digest,
+            "classes": sorted(c.qualname for c in classes),
+            "includes": sorted({c.header for c in mod.classes}),
+        }
 
     def exceptions(self) -> list[str]:
         """Statements that register the library's exception classes, bases first: pybind11
         tries the one registered last, the most derived, first."""
         out = []
-        local = [c for c in self.module.classes if c.kind == "exception" and _for_python(c.only)]
+        local = [
+            c
+            for c in self.module.classes
+            if c.kind == "exception" and _for_python(c.only)
+        ]
         for cls in sorted(local, key=lambda c: (len(c.ancestors), c.qualname)):
-            base = next((a for a in cls.ancestors if self.index.classes[a].kind == "exception"), "")
+            base = next(
+                (a for a in cls.ancestors if self.index.classes[a].kind == "exception"),
+                "",
+            )
             if base:
                 owner = self.index.owner[base]
-                scope = "m" if owner is self.module else \
-                    f'py::module_::import("{package_name(owner)}")'
+                scope = (
+                    "m"
+                    if owner is self.module
+                    else f'py::module_::import("{package_name(owner)}")'
+                )
                 parent = f'{scope}.attr("{self.py_names[base]}")'
             else:
                 parent = exception_mapping(cls).python
-            line = (f'py::register_exception<{cls.qualname}>(m, "{self.py_names[cls.qualname]}", '
-                    f"{parent})")
+            line = (
+                f'py::register_exception<{cls.qualname}>(m, "{self.py_names[cls.qualname]}", '
+                f"{parent})"
+            )
             doc = docstring(cls.doc)
             out.append(f"{line}.doc() = {_cstr(doc)};" if doc else f"{line};")
         return out
@@ -841,8 +1156,16 @@ class _Generator:
         out = {}
         for f in sorted(d.glob("*.cpp")):
             if f.stem not in names:
-                raise BindError([Diagnostic(Severity.ERROR, f"{f}: no exposed handle class "
-                                            f"named '{f.stem}' to extend", str(f), 1)])
+                raise BindError(
+                    [
+                        Diagnostic(
+                            Severity.ERROR,
+                            f"{f}: no exposed handle class named '{f.stem}' to extend",
+                            str(f),
+                            1,
+                        )
+                    ]
+                )
             out[f.stem] = f"xsigma_extend_{f.stem}"
         return out
 
@@ -852,12 +1175,28 @@ class _Generator:
             return []
         out = []
         for f in sorted(d.glob("*.py")):
-            cls = next((c for c in self.module.classes if c.name == f.stem
-                        and c.kind == "handle"), None)
+            cls = next(
+                (
+                    c
+                    for c in self.module.classes
+                    if c.name == f.stem and c.kind == "handle"
+                ),
+                None,
+            )
             if cls is None:
-                raise BindError([Diagnostic(Severity.ERROR, f"{f}: no exposed handle class "
-                                            f"named '{f.stem}' to extend", str(f), 1)])
-            out.append({"module": f.stem, "cls": self.py_names[cls.qualname], "path": str(f)})
+                raise BindError(
+                    [
+                        Diagnostic(
+                            Severity.ERROR,
+                            f"{f}: no exposed handle class named '{f.stem}' to extend",
+                            str(f),
+                            1,
+                        )
+                    ]
+                )
+            out.append(
+                {"module": f.stem, "cls": self.py_names[cls.qualname], "path": str(f)}
+            )
         return out
 
 
@@ -897,14 +1236,21 @@ def _environment(override: Path | None) -> jinja2.Environment:
     if override is not None:
         d = override / "python"
         if d.is_dir() and any(d.glob("*.j2")):
-            warnings.warn(f"XsigmaBind: using template overrides from {d}; they tie the "
-                          "project to template internals and may break on upgrade",
-                          stacklevel=2)
+            warnings.warn(
+                f"XsigmaBind: using template overrides from {d}; they tie the "
+                "project to template internals and may break on upgrade",
+                stacklevel=2,
+            )
             loaders.append(jinja2.FileSystemLoader(str(d)))
     loaders.append(jinja2.FileSystemLoader(str(TEMPLATES)))
-    return jinja2.Environment(loader=jinja2.ChoiceLoader(loaders), autoescape=False,
-                              trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True,
-                              undefined=jinja2.StrictUndefined)
+    return jinja2.Environment(
+        loader=jinja2.ChoiceLoader(loaders),
+        autoescape=False,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+        undefined=jinja2.StrictUndefined,
+    )
 
 
 class PythonBackend:
@@ -914,7 +1260,11 @@ class PythonBackend:
 
     def outputs(self, spec: OutputSpec) -> list[str]:
         pkg_dir = "python/" + (spec.package or spec.module.lower()).replace(".", "/")
-        out = ["cpp/xsigma_bind_runtime.h", "cpp/xsigma_bind_casters.h", "cpp/module.cpp"]
+        out = [
+            "cpp/xsigma_bind_runtime.h",
+            "cpp/xsigma_bind_casters.h",
+            "cpp/module.cpp",
+        ]
         out += [f"cpp/{naming.header_id(h)}.cpp" for h in sorted(spec.headers)]
         out.append(f"{pkg_dir}/__init__.py")
         py_ext = sorted(Path(f).stem for f in spec.extension_files if f.endswith(".py"))
@@ -923,8 +1273,9 @@ class PythonBackend:
             out.append(f"{pkg_dir}/_extensions/__init__.py")
         return out
 
-    def generate(self, module: Module, index: TypeIndex,
-                 options: GenerateOptions) -> list[GeneratedFile]:
+    def generate(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> list[GeneratedFile]:
         gen = _Generator(module, index, options)
         files = gen.run()
         for d in gen.diags:

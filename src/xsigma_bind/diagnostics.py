@@ -41,13 +41,29 @@ class Diagnostic:
 class DiagnosticSink:
     items: list[Diagnostic] = field(default_factory=list)
 
-    def error(self, message: str, file: str = "", line: int = 0, hint: str = "",
-              related: tuple[str, ...] = ()) -> None:
-        self.items.append(Diagnostic(Severity.ERROR, message, file, line, hint, related))
+    def error(
+        self,
+        message: str,
+        file: str = "",
+        line: int = 0,
+        hint: str = "",
+        related: tuple[str, ...] = (),
+    ) -> None:
+        self.items.append(
+            Diagnostic(Severity.ERROR, message, file, line, hint, related)
+        )
 
-    def warning(self, message: str, file: str = "", line: int = 0, hint: str = "",
-                related: tuple[str, ...] = ()) -> None:
-        self.items.append(Diagnostic(Severity.WARNING, message, file, line, hint, related))
+    def warning(
+        self,
+        message: str,
+        file: str = "",
+        line: int = 0,
+        hint: str = "",
+        related: tuple[str, ...] = (),
+    ) -> None:
+        self.items.append(
+            Diagnostic(Severity.WARNING, message, file, line, hint, related)
+        )
 
     def extend(self, other: list[Diagnostic]) -> None:
         self.items.extend(other)

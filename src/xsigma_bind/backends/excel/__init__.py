@@ -23,8 +23,7 @@ from typing import ClassVar
 
 from xsigma_bind import __version__
 from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec
-from xsigma_bind.backends.capi import RUNTIME as CAPI_RUNTIME
-from xsigma_bind.backends.capi import object_support, storage
+from xsigma_bind.backends.capi import object_support, RUNTIME as CAPI_RUNTIME, storage
 from xsigma_bind.diagnostics import BindError, DiagnosticSink
 from xsigma_bind.model import naming
 from xsigma_bind.model.api import Class, Module, Param, TypeIndex, TypeRef
@@ -44,7 +43,9 @@ def _quote(text: str) -> str:
 
 
 class _Writer:
-    def __init__(self, module: Module, index: TypeIndex, functions: list[ExcelFunction]) -> None:
+    def __init__(
+        self, module: Module, index: TypeIndex, functions: list[ExcelFunction]
+    ) -> None:
         self.module = module
         self.index = index
         self.functions = functions
@@ -54,19 +55,36 @@ class _Writer:
     def value_class(self, cls: Class) -> list[str]:
         kind = value_kinds()[cls.value_kind or ""]
         q = cls.qualname
-        take, give = {"date": ("to_date(v[0])", "from_date({})"),
-                      "string": ("to_text(v[0])", "{}"),
-                      "double": ("to_number(v[0])", "convert<double>::write({})")}[kind.wire]
+        take, give = {
+            "date": ("to_date(v[0])", "from_date({})"),
+            "string": ("to_text(v[0])", "{}"),
+            "double": ("to_number(v[0])", "convert<double>::write({})"),
+        }[kind.wire]
         wire = {"date": "int", "string": "std::string", "double": "double"}[kind.wire]
         none = has_invalid(cls)
-        return ["template <>", f"struct convert<{q}>", "{", "    static constexpr int rank = 0;",
-                f"    static {q} read(const view& v)", "    {",
-                *([f"        if (v.size() == 1 && blank(v[0])) {{ return {q}(); }}"] if none else []),
-                "        one_value(v);", f"        const {wire} x = {take};",
-                f"        return {kind.unpack(q, 'x')};", "    }",
-                f"    static output write(const {q}& v)", "    {",
-                *(["        if (v.invalid()) { return nothing{}; }"] if none else []),
-                f"        return {give.format(kind.pack('v'))};", "    }", "};"]
+        return [
+            "template <>",
+            f"struct convert<{q}>",
+            "{",
+            "    static constexpr int rank = 0;",
+            f"    static {q} read(const view& v)",
+            "    {",
+            *(
+                [f"        if (v.size() == 1 && blank(v[0])) {{ return {q}(); }}"]
+                if none
+                else []
+            ),
+            "        one_value(v);",
+            f"        const {wire} x = {take};",
+            f"        return {kind.unpack(q, 'x')};",
+            "    }",
+            f"    static output write(const {q}& v)",
+            "    {",
+            *(["        if (v.invalid()) { return nothing{}; }"] if none else []),
+            f"        return {give.format(kind.pack('v'))};",
+            "    }",
+            "};",
+        ]
 
     def is_object(self, t: TypeRef) -> bool:
         return t.category == "record" and self.index.classes[t.name].kind == "handle"
@@ -83,25 +101,42 @@ class _Writer:
         value = f"{_XL}::argument<{storage(t)}>({cell}, {name})"
         return f"{value}.c_str()" if t.cpp == "const char*" else value
 
-    def result(self, t: TypeRef, call: str, owner: str, part: bool = False) -> list[str]:
+    def result(
+        self, t: TypeRef, call: str, owner: str, part: bool = False
+    ) -> list[str]:
         if t.category == "void":
             return [f"{call};", f"return {_XL}::put(true);"]
         if self.is_object(t) and part:
-            return [(f"return {_XL}::put({_XL}::keep({_RT}::wrap_part({owner}.get(), "
-                     f"std::addressof({call}))));")]
+            return [
+                (
+                    f"return {_XL}::put({_XL}::keep({_RT}::wrap_part({owner}.get(), "
+                    f"std::addressof({call}))));"
+                )
+            ]
         if self.is_object(t):
             const = "const " if t.const else ""
             if t.ref in ("lvalue", "pointer"):
-                take = f"{const}{t.name}* r = " + (call if t.ref == "pointer"
-                                                   else f"std::addressof({call})")
-                wrapped = f"{_RT}::wrap_inner({owner}.get(), r)" if owner else \
-                    f"{_RT}::wrap({_RT}::borrow(r))"
-                return [f"{take};", f"if (r == nullptr) {{ return {_XL}::put({_XL}::nothing{{}}); }}",
-                        f"return {_XL}::put({_XL}::keep({wrapped}));"]
-            return [f"return {_XL}::result(std::shared_ptr<{t.name}>(new {t.name}({call})));"]
+                take = f"{const}{t.name}* r = " + (
+                    call if t.ref == "pointer" else f"std::addressof({call})"
+                )
+                wrapped = (
+                    f"{_RT}::wrap_inner({owner}.get(), r)"
+                    if owner
+                    else f"{_RT}::wrap({_RT}::borrow(r))"
+                )
+                return [
+                    f"{take};",
+                    f"if (r == nullptr) {{ return {_XL}::put({_XL}::nothing{{}}); }}",
+                    f"return {_XL}::put({_XL}::keep({wrapped}));",
+                ]
+            return [
+                f"return {_XL}::result(std::shared_ptr<{t.name}>(new {t.name}({call})));"
+            ]
         if t.category == "span":
-            return [f"const auto r = {call};",
-                    f"return {_XL}::result({storage(t)}(r.begin(), r.end()));"]
+            return [
+                f"const auto r = {call};",
+                f"return {_XL}::result({storage(t)}(r.begin(), r.end()));",
+            ]
         if t.category == "string_view" or t.cpp == "const char*":
             call = f"std::string({call})"
         return [f"return {_XL}::result<{storage(t)}>({call});"]
@@ -109,36 +144,54 @@ class _Writer:
     # ------------------------------------------------------------- functions
     def call(self, fn: ExcelFunction, n: int, cells: list[str]) -> list[str]:
         src = fn.overloads[n]
-        args = ", ".join(self.argument(p, c) for p, c in zip(src.params[:n], cells, strict=False))
+        args = ", ".join(
+            self.argument(p, c) for p, c in zip(src.params[:n], cells, strict=False)
+        )
         q = fn.cls.qualname if fn.cls else ""
         owner = "made" if fn.kind == "new" else "self->owner"
-        kept = [(f"{_RT}::keep({owner}, {_XL}::pointer<const {p.type.name}>"
-                 f"({c}, {_quote(p.name or c)}));")
-                for p, c in zip(src.params[:n], cells, strict=False)
-                if p.kept and p.type.category == "record"]
+        kept = [
+            (
+                f"{_RT}::keep({owner}, {_XL}::pointer<const {p.type.name}>"
+                f"({c}, {_quote(p.name or c)}));"
+            )
+            for p, c in zip(src.params[:n], cells, strict=False)
+            if p.kept and p.type.category == "record"
+        ]
         if fn.kind == "new":
-            return [f"auto made = std::make_shared<{q}>({args});", *kept,
-                    f"return {_XL}::result(made);"]
+            return [
+                f"auto made = std::make_shared<{q}>({args});",
+                *kept,
+                f"return {_XL}::result(made);",
+            ]
         if fn.kind == "method":
             const = "const " if src.const else ""
-            return kept + self.result(src.returns,
-                               f"{_RT}::get<{const}{q}>(self.get()).{src.name}({args})", "self")
+            return kept + self.result(
+                src.returns,
+                f"{_RT}::get<{const}{q}>(self.get()).{src.name}({args})",
+                "self",
+            )
         target = src.qualname if fn.kind == "function" else f"{q}::{src.name}"
         return self.result(src.returns, f"{target}({args})", "")
 
     def function(self, fn: ExcelFunction, number: int) -> tuple[list[str], str]:
         """(definition, entry in the table of functions)."""
         has_self = fn.kind == "method" or (
-            fn.kind == "get" and fn.member is not None and not fn.member.static)
+            fn.kind == "get" and fn.member is not None and not fn.member.static
+        )
         cells = [f"a{i}" for i in range(len(fn.params))]
         symbol = f"{self.id}_xll_{number}"
-        params = ", ".join(f"const {_XL}::cell* {c}" for c in [*(["object"] if has_self else []),
-                                                               *cells])
+        params = ", ".join(
+            f"const {_XL}::cell* {c}"
+            for c in [*(["object"] if has_self else []), *cells]
+        )
         body = [f"const auto self = {_XL}::self(object);"] if has_self else []
         if fn.kind == "get":
             assert fn.member is not None and fn.cls is not None
-            place = f"{_RT}::get<const {fn.cls.qualname}>(self.get()).{fn.member.name}" \
-                if has_self else f"{fn.cls.qualname}::{fn.member.name}"
+            place = (
+                f"{_RT}::get<const {fn.cls.qualname}>(self.get()).{fn.member.name}"
+                if has_self
+                else f"{fn.cls.qualname}::{fn.member.name}"
+            )
             t = fn.member.type
             part = has_self and t.ref != "pointer"  # held by value: refer to it
             if self.is_object(t) and not t.ref:
@@ -147,62 +200,115 @@ class _Writer:
         elif fn.kind == "make":
             assert fn.cls is not None
             names = [naming.strip_member_suffix(f.exposed_name) for f in fn.fields]
-            body += [(f"const {_XL}::fields given({{{', '.join(cells)}}}, "
-                      f"{{{', '.join(map(_quote, names))}}});"),
-                     f"auto made = std::make_shared<{fn.cls.qualname}>();"]
+            body += [
+                (
+                    f"const {_XL}::fields given({{{', '.join(cells)}}}, "
+                    f"{{{', '.join(map(_quote, names))}}});"
+                ),
+                f"auto made = std::make_shared<{fn.cls.qualname}>();",
+            ]
             for f, name in zip(fn.fields, names, strict=True):
                 p = Param(name, assigned_type(f), nullable=True)
-                body.append(f"if (const auto* v = given.value({_quote(name)})) "
-                            f"{{ made->{f.name} = {self.argument(p, 'v')}; }}")
+                body.append(
+                    f"if (const auto* v = given.value({_quote(name)})) "
+                    f"{{ made->{f.name} = {self.argument(p, 'v')}; }}"
+                )
             body.append(f"return {_XL}::result(made);")
         elif len(fn.overloads) == 1:
             body += self.call(fn, next(iter(fn.overloads)), cells)
         else:
             counts = list(fn.overloads)
-            body.append(f"switch ({_XL}::count({{{', '.join(cells)}}}, "
-                        f"{{{', '.join(map(str, counts))}}}))")
+            body.append(
+                f"switch ({_XL}::count({{{', '.join(cells)}}}, "
+                f"{{{', '.join(map(str, counts))}}}))"
+            )
             body.append("{")
             for n in counts:
-                body += [f"{'default' if n == counts[-1] else f'case {n}'}:", "{",
-                         *(f"    {x}" for x in self.call(fn, n, cells)), "}"]
+                body += [
+                    f"{'default' if n == counts[-1] else f'case {n}'}:",
+                    "{",
+                    *(f"    {x}" for x in self.call(fn, n, cells)),
+                    "}",
+                ]
             body.append("}")
-        out = [f"// {fn.name}", f"XSIGMA_XLL_EXPORT {_XL}::cell* {symbol}({params})", "{",
-               f"    return {_XL}::finish({_quote(fn.name)}, [&]() -> {_XL}::table", "    {",
-               *(f"        {x}" for x in body), "    });", "}"]
+        out = [
+            f"// {fn.name}",
+            f"XSIGMA_XLL_EXPORT {_XL}::cell* {symbol}({params})",
+            "{",
+            f"    return {_XL}::finish({_quote(fn.name)}, [&]() -> {_XL}::table",
+            "    {",
+            *(f"        {x}" for x in body),
+            "    });",
+            "}",
+        ]
         return out, self.entry(fn, symbol, has_self)
 
     def entry(self, fn: ExcelFunction, symbol: str, has_self: bool) -> str:
         required = min(fn.overloads, default=0)
         help_: list[tuple[str, str]] = []
         if has_self and fn.cls is not None:
-            help_.append((fn.cls.exposed_name, f"Object made by another cell: {fn.cls.exposed_name}."))
+            help_.append(
+                (
+                    fn.cls.exposed_name,
+                    f"Object made by another cell: {fn.cls.exposed_name}.",
+                )
+            )
         for i, p in enumerate(fn.params):
             text = fn.doc.params.get(p.name, "")
-            enum = next((self.index.enums[t.name] for t in p.type.walk() if t.category == "enum"),
-                        None)
+            enum = next(
+                (
+                    self.index.enums[t.name]
+                    for t in p.type.walk()
+                    if t.category == "enum"
+                ),
+                None,
+            )
             if enum is not None:
-                text = f"{text} One of {', '.join(v.name for v in enum.values)}.".strip()
+                text = (
+                    f"{text} One of {', '.join(v.name for v in enum.values)}.".strip()
+                )
             if i >= required and fn.kind != "get":
                 text = f"(optional) {text}".strip()
             help_.append((p.name or f"arg{i + 1}", text or p.name))
         listed = ", ".join(f"{{{_quote(n)}, {_quote(t)}}}" for n, t in help_)
-        brief = fn.doc.brief or (f"New object: {fn.cls.exposed_name}." if fn.kind == "new" and fn.cls
-                                 else "")
+        brief = fn.doc.brief or (
+            f"New object: {fn.cls.exposed_name}." if fn.kind == "new" and fn.cls else ""
+        )
         safe = "true" if fn.threadsafe else "false"
-        return (f"{{{_quote(symbol)}, {_quote(fn.name)}, {_quote(brief)}, {safe}, false, "
-                f"{{{listed}}}}},")
+        return (
+            f"{{{_quote(symbol)}, {_quote(fn.name)}, {_quote(brief)}, {safe}, false, "
+            f"{{{listed}}}}},"
+        )
 
     def source(self) -> str:
         mods = [*self.index.imported, self.module]
-        out = [(f"// Generated by XsigmaBind {__version__} from {self.module.name}'s api.json. "
-               "Do not edit."), f'#include "{_XL}.h"', "",
-               *object_support(mods, self.index, self.module), "", f"namespace {_XL}", "{"]
+        out = [
+            (
+                f"// Generated by XsigmaBind {__version__} from {self.module.name}'s api.json. "
+                "Do not edit."
+            ),
+            f'#include "{_XL}.h"',
+            "",
+            *object_support(mods, self.index, self.module),
+            "",
+            f"namespace {_XL}",
+            "{",
+        ]
         for m in mods:
             for e in m.enums:
-                items = ", ".join(f'{{"{v.name}", {e.qualname}::{v.name}}}' for v in e.values)
-                out += ["template <>", f"struct names<{e.qualname}>", "{",
-                        ("    static constexpr std::array<std::pair<const char*, "
-                        f"{e.qualname}>, {len(e.values)}> all{{{{{items}}}}};"), "};"]
+                items = ", ".join(
+                    f'{{"{v.name}", {e.qualname}::{v.name}}}' for v in e.values
+                )
+                out += [
+                    "template <>",
+                    f"struct names<{e.qualname}>",
+                    "{",
+                    (
+                        "    static constexpr std::array<std::pair<const char*, "
+                        f"{e.qualname}>, {len(e.values)}> all{{{{{items}}}}};"
+                    ),
+                    "};",
+                ]
             for c in m.classes:
                 if c.kind == "value" and (c.value_kind or "") in value_kinds():
                     out += self.value_class(c)
@@ -213,13 +319,26 @@ class _Writer:
             out += [*text, ""]
             entries.append(f"        {entry}")
         prefix = (self.module.excel_prefix or self.module.prefix).upper()
-        return "\n".join([
-            *out, f"namespace {_XL}", "{",
-            f"const char* addin_title() {{ return {_quote(self.module.name)}; }}",
-            f"const char* addin_prefix() {{ return {_quote(prefix)}; }}",
-            "const std::vector<function_info>& functions()", "{",
-            "    static const std::vector<function_info> all{", *entries, "    };",
-            "    return all;", "}", f"}}  // namespace {_XL}"]) + "\n"
+        return (
+            "\n".join(
+                [
+                    *out,
+                    f"namespace {_XL}",
+                    "{",
+                    f"const char* addin_title() {{ return {_quote(self.module.name)}; }}",
+                    f"const char* addin_prefix() {{ return {_quote(prefix)}; }}",
+                    "const std::vector<function_info>& functions()",
+                    "{",
+                    "    static const std::vector<function_info> all{",
+                    *entries,
+                    "    };",
+                    "    return all;",
+                    "}",
+                    f"}}  // namespace {_XL}",
+                ]
+            )
+            + "\n"
+        )
 
 
 class ExcelBackend:
@@ -237,8 +356,9 @@ class ExcelBackend:
     def outputs(self, spec: OutputSpec) -> list[str]:
         return [f"cpp/{naming.identifier(spec.module).lower()}_xll.cpp", *self._FIXED]
 
-    def generate(self, module: Module, index: TypeIndex,
-                 options: GenerateOptions) -> list[GeneratedFile]:
+    def generate(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> list[GeneratedFile]:
         sink = DiagnosticSink()
         functions, notes = plan_excel(module, index, sink)
         if sink.errors:
@@ -246,6 +366,10 @@ class ExcelBackend:
         for note in notes:
             warnings.warn(note, stacklevel=1)
         writer = _Writer(module, index, functions)
-        return [GeneratedFile(f"cpp/{writer.id}_xll.cpp", writer.source()),
-                *(GeneratedFile(path, file.read_text(encoding="utf-8"))
-                  for path, file in self._FIXED.items())]
+        return [
+            GeneratedFile(f"cpp/{writer.id}_xll.cpp", writer.source()),
+            *(
+                GeneratedFile(path, file.read_text(encoding="utf-8"))
+                for path, file in self._FIXED.items()
+            ),
+        ]

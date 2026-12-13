@@ -19,8 +19,7 @@ void check(bool ok, const char* what)
     }
 }
 
-template <typename T>
-void round_trip(const T& value, const char* what)
+template <typename T> void round_trip(const T& value, const char* what)
 {
     uint8_t* data = nullptr;
     int64_t  size = 0;
@@ -29,8 +28,14 @@ void round_trip(const T& value, const char* what)
     for (int64_t cut = 0; cut < size; ++cut)
     {
         bool refused = false;
-        try { (void)xsigma_capi::unpack<T>(data, cut); }
-        catch (const std::invalid_argument&) { refused = true; }
+        try
+        {
+            (void)xsigma_capi::unpack<T>(data, cut);
+        }
+        catch (const std::invalid_argument&)
+        {
+            refused = true;
+        }
         check(refused, what);
     }
     std::free(data);
@@ -50,8 +55,14 @@ int main()
     int64_t  size = 0;
     xsigma_capi::pack<int>(300, &data, &size);
     bool refused = false;
-    try { (void)xsigma_capi::unpack<uint8_t>(data, size); }
-    catch (const std::invalid_argument&) { refused = true; }
+    try
+    {
+        (void)xsigma_capi::unpack<uint8_t>(data, size);
+    }
+    catch (const std::invalid_argument&)
+    {
+        refused = true;
+    }
     check(refused, "narrowing");
     std::free(data);
     return failures;

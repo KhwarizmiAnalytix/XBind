@@ -45,9 +45,9 @@ namespace second
 class SECOND_EXPOSE holder
 {
 public:
-    void   keep(std::shared_ptr<const demo::shape> s) { kept_ = std::move(s); }
+    void keep(std::shared_ptr<const demo::shape> s) { kept_ = std::move(s); }
     std::shared_ptr<const demo::shape> kept() const { return kept_; }
-    double area() const { return kept_ ? kept_->area() : 0.0; }
+    double                             area() const { return kept_ ? kept_->area() : 0.0; }
 
 private:
     std::shared_ptr<const demo::shape> kept_;
@@ -61,7 +61,8 @@ class SECOND_EXPOSE SECOND_EXTENSIBLE factory
 public:
     virtual ~factory() = default;
     /// A shape for each size; none if the size is not supported.
-    virtual std::optional<shape_ptr> make(const std::vector<double>& sizes, const demo::date& on) const = 0;
+    virtual std::optional<shape_ptr> make(
+        const std::vector<double>& sizes, const demo::date& on) const = 0;
     /// The argument is only lent: it must not be used after the call.
     virtual std::string describe(const demo::shape& s) const { return "C++ " + s.name(); }
 
@@ -73,33 +74,38 @@ public:
     }
 };
 
-class SECOND_EXPOSE collections
+class SECOND_EXPOSE collections{public : static std::map<std::string, std::vector<double>> scale(
+    const std::map<std::string, std::vector<double>>& values, double by){auto out = values;
+for (auto& [key, row] : out)
 {
-public:
-    static std::map<std::string, std::vector<double>> scale(
-        const std::map<std::string, std::vector<double>>& values, double by)
+    for (auto& x : row)
     {
-        auto out = values;
-        for (auto& [key, row] : out) { for (auto& x : row) { x *= by; } }
-        return out;
+        x *= by;
     }
-    static std::vector<std::pair<demo::date, double>> reversed(
-        std::vector<std::pair<demo::date, double>> fixings)
+}
+return out;
+}  // namespace second
+static std::vector<std::pair<demo::date, double>> reversed(
+    std::vector<std::pair<demo::date, double>> fixings)
+{
+    return {fixings.rbegin(), fixings.rend()};
+}
+static std::tuple<int, std::string, demo::color_enum> triple(std::optional<int> n)
+{
+    return {n.value_or(-1), "x", demo::color_enum::GREEN};
+}
+static double best(
+    const std::vector<shape_ptr>& shapes, const std::function<double(const shape_ptr&)>& score)
+{
+    double out = 0.0;
+    for (const auto& s : shapes)
     {
-        return {fixings.rbegin(), fixings.rend()};
+        out = std::max(out, score(s));
     }
-    static std::tuple<int, std::string, demo::color_enum> triple(std::optional<int> n)
-    {
-        return {n.value_or(-1), "x", demo::color_enum::GREEN};
-    }
-    static double best(const std::vector<shape_ptr>& shapes,
-        const std::function<double(const shape_ptr&)>& score)
-    {
-        double out = 0.0;
-        for (const auto& s : shapes) { out = std::max(out, score(s)); }
-        return out;
-    }
-};
+    return out;
+}
+}
+;
 
 /// Whether this library's C++ code sees what was registered through the demo's bindings.
 SECOND_EXPOSE inline bool sees_shape(const std::string& name)

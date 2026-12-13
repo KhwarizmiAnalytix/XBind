@@ -58,8 +58,9 @@ def _version_key(path: str) -> tuple[int, ...]:
 
 def _run(cmd: list[str]) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, check=True,
-                              timeout=20).stdout.strip()
+        return subprocess.run(
+            cmd, capture_output=True, text=True, check=True, timeout=20
+        ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -73,22 +74,34 @@ def system_candidates() -> list[str]:
         found += [str(Path(libdir) / n) for n in _lib_names()]
     system = platform.system()
     if system == "Darwin":
-        found += ["/opt/homebrew/opt/llvm/lib/libclang.dylib",
-                  "/usr/local/opt/llvm/lib/libclang.dylib"]
+        found += [
+            "/opt/homebrew/opt/llvm/lib/libclang.dylib",
+            "/usr/local/opt/llvm/lib/libclang.dylib",
+        ]
         clang = _run(["xcrun", "--find", "clang"])
         if clang:
             found.append(str(Path(clang).parent.parent / "lib" / "libclang.dylib"))
         found.append("/Library/Developer/CommandLineTools/usr/lib/libclang.dylib")
     elif system == "Windows":
-        for base in (os.environ.get("ProgramFiles", r"C:\Program Files"),
-                     os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")):
+        for base in (
+            os.environ.get("ProgramFiles", r"C:\Program Files"),
+            os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+        ):
             found.append(str(Path(base) / "LLVM" / "bin" / "libclang.dll"))
     else:
-        found += sorted(glob.glob("/usr/lib/llvm-*/lib/libclang.so*"), key=_version_key,
-                        reverse=True)
-        found += sorted(glob.glob("/usr/lib/x86_64-linux-gnu/libclang-*.so*"), key=_version_key,
-                        reverse=True)
-        found += sorted(glob.glob("/usr/lib64/libclang.so*"), key=_version_key, reverse=True)
+        found += sorted(
+            glob.glob("/usr/lib/llvm-*/lib/libclang.so*"),
+            key=_version_key,
+            reverse=True,
+        )
+        found += sorted(
+            glob.glob("/usr/lib/x86_64-linux-gnu/libclang-*.so*"),
+            key=_version_key,
+            reverse=True,
+        )
+        found += sorted(
+            glob.glob("/usr/lib64/libclang.so*"), key=_version_key, reverse=True
+        )
     seen: list[str] = []
     for cand in found:
         real = os.path.realpath(cand)
@@ -106,7 +119,9 @@ def _resource_dir_for(library: str) -> str:
     dirs: list[Path] = []
     for root in roots:
         if root.is_dir():
-            dirs += [d for d in root.iterdir() if (d / "include" / "stddef.h").is_file()]
+            dirs += [
+                d for d in root.iterdir() if (d / "include" / "stddef.h").is_file()
+            ]
     if not dirs:
         return ""
     return str(max(dirs, key=lambda d: _version_key(d.name)))
@@ -134,8 +149,10 @@ def configure(explicit: str | None = None) -> LibclangInfo:
     chosen = explicit or os.environ.get(ENV_LIBCLANG, "")
     if chosen:
         if not Path(chosen).is_file():
-            raise FileNotFoundError(f"libclang not found at {chosen} (from "
-                                    f"{'--libclang' if explicit else ENV_LIBCLANG})")
+            raise FileNotFoundError(
+                f"libclang not found at {chosen} (from "
+                f"{'--libclang' if explicit else ENV_LIBCLANG})"
+            )
         library, source = chosen, ("--libclang" if explicit else ENV_LIBCLANG)
     else:
         cands = system_candidates()
@@ -144,8 +161,11 @@ def configure(explicit: str | None = None) -> LibclangInfo:
     if library:
         ci.Config.set_library_file(library)
 
-    resource = os.environ.get(ENV_RESOURCE_DIR, "") or _resource_dir_for(library) \
+    resource = (
+        os.environ.get(ENV_RESOURCE_DIR, "")
+        or _resource_dir_for(library)
         or _compiler_resource_dir()
+    )
     get_version = ci.conf.lib.clang_getClangVersion
     get_version.restype = ci._CXString  # not registered by the 18.x bindings
     version = str(ci._CXString.from_result(get_version()))

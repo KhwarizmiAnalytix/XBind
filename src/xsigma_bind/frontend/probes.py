@@ -30,7 +30,13 @@ K = ci.TypeKind
 
 CLASS_KINDS = (C.CLASS_DECL, C.STRUCT_DECL)
 _PATTERN_KINDS = (C.CLASS_TEMPLATE, C.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION)
-_MEMBER_KINDS = (C.CXX_METHOD, C.FIELD_DECL, C.VAR_DECL, C.ENUM_DECL, C.USING_DECLARATION)
+_MEMBER_KINDS = (
+    C.CXX_METHOD,
+    C.FIELD_DECL,
+    C.VAR_DECL,
+    C.ENUM_DECL,
+    C.USING_DECLARATION,
+)
 
 _TRAITS = {
     "default_constructible": "__is_constructible({0})",
@@ -131,8 +137,11 @@ class Probes:
         for spelling, decl in exposed:
             self._want(spelling, decl, True, wanted)
         self._keys = list(wanted)
-        text = "".join(line.replace("#", str(i))
-                       for i, lines in enumerate(wanted.values()) for line in lines)
+        text = "".join(
+            line.replace("#", str(i))
+            for i, lines in enumerate(wanted.values())
+            for line in lines
+        )
         changed = text != self.text
         self.text = text
         return changed
@@ -140,8 +149,11 @@ class Probes:
     def members(self, decl: Any) -> Members:
         pattern = pattern_of(decl)
         key = class_key(decl.type)
-        out = Members(pattern if pattern is not None else decl, pattern is not None,
-                      traits=self._traits.get(key, {}))
+        out = Members(
+            pattern if pattern is not None else decl,
+            pattern is not None,
+            traits=self._traits.get(key, {}),
+        )
         out.exception = out.traits.get("exception", False)
         out.final = place(out.written) in self.finals
         struct = self._structs.get(key)
@@ -149,10 +161,13 @@ class Probes:
             return out
         for c in struct.get_children():
             if c.kind == C.TYPE_ALIAS_DECL:
-                out.bases[int(c.spelling.rsplit("_b", 1)[1])] = c.underlying_typedef_type
+                out.bases[int(c.spelling.rsplit("_b", 1)[1])] = (
+                    c.underlying_typedef_type
+                )
             elif c.kind == C.ENUM_DECL:
                 out.enums[c.spelling.removeprefix("__xsb_e_")] = {
-                    e.spelling: int(e.enum_value) for e in c.get_children()}
+                    e.spelling: int(e.enum_value) for e in c.get_children()
+                }
             elif c.kind == C.CONSTRUCTOR:
                 if c.is_copy_constructor():
                     out.derived_copyable = not c.is_deleted_method()
@@ -177,10 +192,12 @@ class Probes:
                 self._structs[self._keys[int(c.spelling[7:])]] = c
             elif c.spelling.startswith(("__xsb_t", "__xsb_x")):
                 self._traits.setdefault(self._keys[int(c.spelling[7:])], {}).update(
-                    {e.spelling: bool(e.enum_value) for e in c.get_children()})
+                    {e.spelling: bool(e.enum_value) for e in c.get_children()}
+                )
 
-    def _want(self, spelling: str, decl: Any, exposed: bool,
-              wanted: dict[str, list[str]]) -> None:
+    def _want(
+        self, spelling: str, decl: Any, exposed: bool, wanted: dict[str, list[str]]
+    ) -> None:
         key = class_key(decl.type)
         if key in wanted:
             return
@@ -198,40 +215,64 @@ class Probes:
                 if pattern is None:
                     final = True
                 else:
-                    self.finals[place(pattern)] = (c.location.file.name, c.location.offset)
+                    self.finals[place(pattern)] = (
+                        c.location.file.name,
+                        c.location.offset,
+                    )
             elif c.kind == C.CXX_BASE_SPECIFIER:
                 t = c.type
                 if t.get_canonical().kind != K.RECORD:
-                    name = next((x.spelling for x in c.get_children()
-                                 if x.kind == C.TEMPLATE_REF), "")
+                    name = next(
+                        (
+                            x.spelling
+                            for x in c.get_children()
+                            if x.kind == C.TEMPLATE_REF
+                        ),
+                        "",
+                    )
                     if name:
                         extra.append(f"using __xsb_b{position} = {name};")
                     t = known.get(position)
                 if t is not None:
                     self._want_base(t, wanted)
                 position += 1
-            elif c.kind in _MEMBER_KINDS and pattern is not None and c.spelling not in names \
-                    and _NAME.fullmatch(c.spelling):
+            elif (
+                c.kind in _MEMBER_KINDS
+                and pattern is not None
+                and c.spelling not in names
+                and _NAME.fullmatch(c.spelling)
+            ):
                 names.append(c.spelling)
                 if c.kind == C.ENUM_DECL:
                     constants = ", ".join(
                         f"{e.spelling} = static_cast<long long>({spelling}::{c.spelling}::"
-                        f"{e.spelling})" for e in c.get_children()
-                        if e.kind == C.ENUM_CONSTANT_DECL)
-                    extra.append(f"enum class __xsb_e_{c.spelling} : long long "
-                                 f"{{ {constants} }};")
+                        f"{e.spelling})"
+                        for e in c.get_children()
+                        if e.kind == C.ENUM_CONSTANT_DECL
+                    )
+                    extra.append(
+                        f"enum class __xsb_e_{c.spelling} : long long "
+                        f"{{ {constants} }};"
+                    )
         if (exposed or pattern is not None) and not final:
             # The class's own name refers to its constructors.
-            usings = " ".join([f"using {spelling}::{n};" for n in [decl.spelling, *names]]
-                              + extra)
-            lines.append(f"struct __xsb_p# : {spelling} {{ __xsb_p#() = default; "
-                         f"__xsb_p#(const __xsb_p#&) = default; {usings} }};\n")
+            usings = " ".join(
+                [f"using {spelling}::{n};" for n in [decl.spelling, *names]] + extra
+            )
+            lines.append(
+                f"struct __xsb_p# : {spelling} {{ __xsb_p#() = default; "
+                f"__xsb_p#(const __xsb_p#&) = default; {usings} }};\n"
+            )
         if exposed:
-            values = ", ".join(f"{k} = {v.format(spelling)}" for k, v in _TRAITS.items())
+            values = ", ".join(
+                f"{k} = {v.format(spelling)}" for k, v in _TRAITS.items()
+            )
             lines.append(f"enum class __xsb_t# : int {{ {values} }};\n")
             # On its own, because std::exception may not be declared.
-            lines.append(f"enum class __xsb_x# : int {{ "
-                         f"exception = __is_base_of(::std::exception, {spelling}) }};\n")
+            lines.append(
+                f"enum class __xsb_x# : int {{ "
+                f"exception = __is_base_of(::std::exception, {spelling}) }};\n"
+            )
 
     def _want_base(self, t: Any, wanted: dict[str, list[str]]) -> None:
         decl = t.get_canonical().get_declaration()

@@ -26,7 +26,9 @@ def raises(error: type[BaseException], text: str, call: Callable[[], Any]) -> No
 
 def check_null() -> None:  # M1
     raises(TypeError, "incompatible function arguments", lambda: c.price(None))
-    raises(TypeError, "incompatible function arguments", lambda: c.total([c.Curve(), None]))
+    raises(
+        TypeError, "incompatible function arguments", lambda: c.total([c.Curve(), None])
+    )
     assert c.price(c.Curve(0.5)) == 50
     assert c.total([c.Curve(1), c.Curve(2)]) == 3
     assert c.price_or_zero(None) == 0 and c.is_default() and c.is_default(None)
@@ -54,7 +56,9 @@ def check_const() -> None:  # W7
     desk = c.Desk()
     raises(TypeError, "read-only", lambda: desk.view().set_rate(1.0))
     view = desk.view()
-    desk.edit().set_rate(0.7)  # the same object, now reached through a non-const function
+    desk.edit().set_rate(
+        0.7
+    )  # the same object, now reached through a non-const function
     assert view.rate() == 0.7
     desk.own.set_rate(0.3)
     assert desk.own.rate() == 0.3
@@ -112,7 +116,11 @@ def check_kept() -> None:  # S2
 def check_using() -> None:  # W1 to W3
     assert c.Both().source() == "second"
     scale = c.TextScale()
-    assert scale.times(2.0) == 6 and scale.times(2.0, 3.0) == 12 and scale.times("ab") == "abab"
+    assert (
+        scale.times(2.0) == 6
+        and scale.times(2.0, 3.0) == 12
+        and scale.times("ab") == "abab"
+    )
     facade = c.Facade()
     facade.raise_(2) if hasattr(facade, "raise_") else getattr(facade, "raise")(2)
     facade.tag = "new"
@@ -206,9 +214,16 @@ def check_templates() -> None:  # B1, B2, W9
 def check_exceptions() -> None:  # S1
     raises(c.LibraryError, "library", lambda: c.fail("library"))
     raises(c.BadQuote, "quote", lambda: c.fail("quote"))
-    assert issubclass(c.BadQuote, c.LibraryError) and issubclass(c.LibraryError, RuntimeError)
-    for kind, error in (("overflow", OverflowError), ("range", ValueError), ("index", IndexError),
-                        ("logic", RuntimeError), ("argument", ValueError)):
+    assert issubclass(c.BadQuote, c.LibraryError) and issubclass(
+        c.LibraryError, RuntimeError
+    )
+    for kind, error in (
+        ("overflow", OverflowError),
+        ("range", ValueError),
+        ("index", IndexError),
+        ("logic", RuntimeError),
+        ("argument", ValueError),
+    ):
         raises(error, kind, lambda kind=kind: c.fail(kind))  # type: ignore[misc]
 
 

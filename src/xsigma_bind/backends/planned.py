@@ -25,17 +25,24 @@ class _Planned:
     implemented: ClassVar[bool] = False
 
     def _fail(self) -> BindError:
-        return BindError([Diagnostic(
-            Severity.ERROR,
-            f"the {self.name} backend is not implemented yet (plan phase {self.phase}"
-            + (f", after {self.depends}" if self.depends else "") + ")",
-            hint="build with LANGUAGES python for now")])
+        return BindError(
+            [
+                Diagnostic(
+                    Severity.ERROR,
+                    f"the {self.name} backend is not implemented yet (plan phase {self.phase}"
+                    + (f", after {self.depends}" if self.depends else "")
+                    + ")",
+                    hint="build with LANGUAGES python for now",
+                )
+            ]
+        )
 
     def outputs(self, spec: OutputSpec) -> list[str]:
         raise self._fail()
 
-    def generate(self, module: Module, index: TypeIndex,
-                 options: GenerateOptions) -> list[GeneratedFile]:
+    def generate(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> list[GeneratedFile]:
         raise self._fail()
 
 

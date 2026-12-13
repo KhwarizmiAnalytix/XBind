@@ -14,12 +14,23 @@ from xsigma_bind.model.api import Class, Function, Module, Param, TypeRef
 
 
 def _module() -> Module:
-    fn = Function(name="f", exposed_name="f", kind="method",
-                  params=[Param("x", TypeRef("builtin", "int"), default="3")],
-                  returns=TypeRef("builtin", "double"))
-    return Module(name="M", prefix="M", classes=[
-        Class(qualname="ns::b", name="b", exposed_name="b", header="b.h", methods=[fn]),
-        Class(qualname="ns::a", name="a", exposed_name="a", header="a.h")])
+    fn = Function(
+        name="f",
+        exposed_name="f",
+        kind="method",
+        params=[Param("x", TypeRef("builtin", "int"), default="3")],
+        returns=TypeRef("builtin", "double"),
+    )
+    return Module(
+        name="M",
+        prefix="M",
+        classes=[
+            Class(
+                qualname="ns::b", name="b", exposed_name="b", header="b.h", methods=[fn]
+            ),
+            Class(qualname="ns::a", name="a", exposed_name="a", header="a.h"),
+        ],
+    )
 
 
 def test_round_trip_and_defaults_omitted() -> None:

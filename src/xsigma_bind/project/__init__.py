@@ -39,8 +39,13 @@ _FILES = {"CMakeLists.txt.j2": "CMakeLists.txt", "pyproject.toml.j2": "pyproject
 
 
 def _fail(message: str, hint: str = "", file: str = "") -> BindError:
-    return BindError([Diagnostic(Severity.ERROR, message, file=file, line=1 if file else 0,
-                                 hint=hint)])
+    return BindError(
+        [
+            Diagnostic(
+                Severity.ERROR, message, file=file, line=1 if file else 0, hint=hint
+            )
+        ]
+    )
 
 
 @dataclass
@@ -84,7 +89,9 @@ def _search(pattern: str, text: str) -> str:
 def _infer_version(cmake: str) -> str:
     found = _search(r"\bproject\s*\([^)]*?\bVERSION\s+([0-9][\w.]*|\$\{\w+\})", cmake)
     if found.startswith("${"):
-        found = _search(rf"\bset\s*\(\s*{re.escape(found[2:-1])}\s+\"?([0-9][\w.]*)", cmake)
+        found = _search(
+            rf"\bset\s*\(\s*{re.escape(found[2:-1])}\s+\"?([0-9][\w.]*)", cmake
+        )
     return found
 
 
@@ -96,22 +103,37 @@ def infer(repo: Path, overrides: dict[str, str]) -> Config:
     """
     listfile = repo / "CMakeLists.txt"
     if not listfile.is_file():
-        raise _fail(f"{repo} has no CMakeLists.txt", "run init on the root of a CMake library")
+        raise _fail(
+            f"{repo} has no CMakeLists.txt", "run init on the root of a CMake library"
+        )
     cmake = re.sub(r"#.*", "", listfile.read_text(encoding="utf-8"))
     include = repo / "include"
     if not include.is_dir():
         raise _fail(f"{repo} has no include/ directory for its public headers")
-    headers = [h.read_text(encoding="utf-8", errors="replace")
-               for h in discover_headers([include])]
+    headers = [
+        h.read_text(encoding="utf-8", errors="replace")
+        for h in discover_headers([include])
+    ]
 
     project = _search(r"\bproject\s*\(\s*([A-Za-z]\w*)", cmake)
-    target = project if re.search(rf"\badd_library\s*\(\s*{re.escape(project)}\b", cmake) else ""
-    prefixes = Counter(p for text in headers
-                       for p in set(re.findall(r"^\s*#\s*define\s+([A-Z]\w*)_API\b", text,
-                                               re.MULTILINE)))
-    namespaces = Counter(n for text in headers
-                         for n in set(re.findall(r"^namespace\s+([a-z]\w*)\b", text,
-                                                 re.MULTILINE)) if not _NOT_API.fullmatch(n))
+    target = (
+        project
+        if re.search(rf"\badd_library\s*\(\s*{re.escape(project)}\b", cmake)
+        else ""
+    )
+    prefixes = Counter(
+        p
+        for text in headers
+        for p in set(
+            re.findall(r"^\s*#\s*define\s+([A-Z]\w*)_API\b", text, re.MULTILINE)
+        )
+    )
+    namespaces = Counter(
+        n
+        for text in headers
+        for n in set(re.findall(r"^namespace\s+([a-z]\w*)\b", text, re.MULTILINE))
+        if not _NOT_API.fullmatch(n)
+    )
     values = {
         "target": target,
         "prefix": prefixes.most_common(1)[0][0] if len(prefixes) == 1 else "",
@@ -121,17 +143,25 @@ def infer(repo: Path, overrides: dict[str, str]) -> Config:
     values.update({k: v for k, v in overrides.items() if v})
     missing = [k for k, v in values.items() if not v]
     if missing:
-        raise _fail(f"cannot tell the {', '.join(missing)} of {repo.name} from its sources",
-                    "pass " + " ".join(f"--{k} <value>" for k in missing))
+        raise _fail(
+            f"cannot tell the {', '.join(missing)} of {repo.name} from its sources",
+            "pass " + " ".join(f"--{k} <value>" for k in missing),
+        )
     pyproject = repo / "pyproject.toml"
-    project_table = (tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {})
-                     if pyproject.is_file() else {})
+    project_table = (
+        tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {})
+        if pyproject.is_file()
+        else {}
+    )
     spdx = project_table.get("license", "")
     return Config(
-        target=values["target"], prefix=values["prefix"], namespace=values["namespace"],
+        target=values["target"],
+        prefix=values["prefix"],
+        namespace=values["namespace"],
         version=values["version"],
         package=values.get("package") or f"khwarizmi.{values['target'].lower()}",
-        license=spdx if isinstance(spdx, str) else "")
+        license=spdx if isinstance(spdx, str) else "",
+    )
 
 
 # ---------------------------------------------------------------------- config file
@@ -145,17 +175,33 @@ def _toml(value: Any) -> str:
 
 def dumps(config: Config) -> str:
     lib = ("target", "prefix", "namespace", "version", "license", "include", "shared")
-    out = ["# How XsigmaBind packages this library. Edit it, then run `xsigma-bind init`",
-           "# again to regenerate the build files next to it.", "",
-           f"languages = {_toml(config.languages)}", "", "[library]"]
+    out = [
+        "# How XsigmaBind packages this library. Edit it, then run `xsigma-bind init`",
+        "# again to regenerate the build files next to it.",
+        "",
+        f"languages = {_toml(config.languages)}",
+        "",
+        "[library]",
+    ]
     out += [f"{k} = {_toml(getattr(config, k))}" for k in lib]
-    out += ["", "[python]", f"package = {_toml(config.package)}",
-            "", "# Prefix of Excel function names; empty: the macro prefix.", "[excel]",
-            f"prefix = {_toml(config.excel_prefix)}",
-            "", "# Cache defaults for the library's own CMake build (-D still wins).", "[cmake]"]
+    out += [
+        "",
+        "[python]",
+        f"package = {_toml(config.package)}",
+        "",
+        "# Prefix of Excel function names; empty: the macro prefix.",
+        "[excel]",
+        f"prefix = {_toml(config.excel_prefix)}",
+        "",
+        "# Cache defaults for the library's own CMake build (-D still wins).",
+        "[cmake]",
+    ]
     out += [f"{k} = {_toml(v)}" for k, v in config.cmake.items()]
-    out += ["", "# Python packages whose types this library uses, with their exact version.",
-            "[dependencies]"]
+    out += [
+        "",
+        "# Python packages whose types this library uses, with their exact version.",
+        "[dependencies]",
+    ]
     out += [f"{_toml(k)} = {_toml(v)}" for k, v in config.dependencies.items()]
     return "\n".join(out) + "\n"
 
@@ -167,45 +213,90 @@ def load(path: Path) -> Config:
         raise _fail(f"not valid TOML: {exc}", file=str(path)) from exc
     library, python, excel = (data.get(k, {}) for k in ("library", "python", "excel"))
     known = {"languages", "library", "python", "excel", "cmake", "dependencies"}
-    library_keys = {"target", "prefix", "namespace", "version", "license", "include", "shared"}
-    unknown = sorted({*(data.keys() - known),
-                      *(f"library.{k}" for k in library.keys() - library_keys),
-                      *(f"python.{k}" for k in python.keys() - {"package"}),
-                      *(f"excel.{k}" for k in excel.keys() - {"prefix"})})
-    missing = [f"library.{k}" for k in ("target", "prefix", "namespace", "version")
-               if not library.get(k)] + ([] if python.get("package") else ["python.package"])
+    library_keys = {
+        "target",
+        "prefix",
+        "namespace",
+        "version",
+        "license",
+        "include",
+        "shared",
+    }
+    unknown = sorted(
+        {
+            *(data.keys() - known),
+            *(f"library.{k}" for k in library.keys() - library_keys),
+            *(f"python.{k}" for k in python.keys() - {"package"}),
+            *(f"excel.{k}" for k in excel.keys() - {"prefix"}),
+        }
+    )
+    missing = [
+        f"library.{k}"
+        for k in ("target", "prefix", "namespace", "version")
+        if not library.get(k)
+    ] + ([] if python.get("package") else ["python.package"])
     if unknown or missing:
-        raise _fail("; ".join([*(f"unknown key '{k}'" for k in unknown),
-                               *(f"missing key '{k}'" for k in missing)]), file=str(path))
+        raise _fail(
+            "; ".join(
+                [
+                    *(f"unknown key '{k}'" for k in unknown),
+                    *(f"missing key '{k}'" for k in missing),
+                ]
+            ),
+            file=str(path),
+        )
     config = Config(
-        target=library["target"], prefix=library["prefix"], namespace=library["namespace"],
-        version=library["version"], license=library.get("license", ""),
+        target=library["target"],
+        prefix=library["prefix"],
+        namespace=library["namespace"],
+        version=library["version"],
+        license=library.get("license", ""),
         excel_prefix=excel.get("prefix", ""),
-        include=library.get("include", ["include"]), shared=library.get("shared", False), package=python["package"],
-        languages=data.get("languages", ["python"]), cmake=data.get("cmake", {}),
-        dependencies=data.get("dependencies", {}))
+        include=library.get("include", ["include"]),
+        shared=library.get("shared", False),
+        package=python["package"],
+        languages=data.get("languages", ["python"]),
+        cmake=data.get("cmake", {}),
+        dependencies=data.get("dependencies", {}),
+    )
     bad = [x for x in config.languages if x not in LANGUAGES]
     if bad or not config.languages:
-        raise _fail(f"cannot package language(s): {', '.join(bad) or '(none)'}",
-                    f"use a subset of: {', '.join(LANGUAGES)}", str(path))
+        raise _fail(
+            f"cannot package language(s): {', '.join(bad) or '(none)'}",
+            f"use a subset of: {', '.join(LANGUAGES)}",
+            str(path),
+        )
     if config.shared and "excel" in config.languages:
-        raise _fail("an Excel add-in is a single file, so it cannot use a shared library",
-                    "remove excel from languages, or set shared = false", str(path))
+        raise _fail(
+            "an Excel add-in is a single file, so it cannot use a shared library",
+            "remove excel from languages, or set shared = false",
+            str(path),
+        )
     return config
 
 
 # ---------------------------------------------------------------------- generation
 def render(config: Config) -> dict[str, str]:
-    env = jinja2.Environment(loader=jinja2.FileSystemLoader(str(TEMPLATES)), autoescape=False,
-                             trim_blocks=True, lstrip_blocks=True, keep_trailing_newline=True,
-                             undefined=jinja2.StrictUndefined)
+    env = jinja2.Environment(
+        loader=jinja2.FileSystemLoader(str(TEMPLATES)),
+        autoescape=False,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+        undefined=jinja2.StrictUndefined,
+    )
     env.filters["toml"] = _toml
-    requirements = [f"{k.replace('.', '-').replace('_', '-')}=={v}"
-                    for k, v in config.dependencies.items()]
-    return {path: env.get_template(template).render(
-                c=config, marker=MARKER, requirements=requirements, pybind11=PYBIND11)
-            for template, path in _FILES.items()
-            if path != "pyproject.toml" or "python" in config.languages}
+    requirements = [
+        f"{k.replace('.', '-').replace('_', '-')}=={v}"
+        for k, v in config.dependencies.items()
+    ]
+    return {
+        path: env.get_template(template).render(
+            c=config, marker=MARKER, requirements=requirements, pybind11=PYBIND11
+        )
+        for template, path in _FILES.items()
+        if path != "pyproject.toml" or "python" in config.languages
+    }
 
 
 def init(repo: Path, overrides: dict[str, str], force: bool = False) -> list[Path]:
@@ -216,8 +307,11 @@ def init(repo: Path, overrides: dict[str, str], force: bool = False) -> list[Pat
     if config_path.is_file():
         given = [f"--{k}" for k, v in overrides.items() if v]
         if given:
-            raise _fail(f"{config_path} already describes the library; {', '.join(given)} "
-                        "would be ignored", f"edit {CONFIG} instead")
+            raise _fail(
+                f"{config_path} already describes the library; {', '.join(given)} "
+                "would be ignored",
+                f"edit {CONFIG} instead",
+            )
         config = load(config_path)
     else:
         config = infer(repo, overrides)
@@ -225,10 +319,14 @@ def init(repo: Path, overrides: dict[str, str], force: bool = False) -> list[Pat
         config_path.write_text(dumps(config), encoding="utf-8")
         changed.append(config_path)
     files = {out / name: text for name, text in render(config).items()}
-    foreign = [p for p in files if p.is_file() and MARKER not in p.read_text(encoding="utf-8")]
+    foreign = [
+        p for p in files if p.is_file() and MARKER not in p.read_text(encoding="utf-8")
+    ]
     if foreign and not force:
-        raise _fail(f"{', '.join(str(p) for p in foreign)} was not written by xsigma-bind",
-                    "move it away, or pass --force to overwrite it")
+        raise _fail(
+            f"{', '.join(str(p) for p in foreign)} was not written by xsigma-bind",
+            "move it away, or pass --force to overwrite it",
+        )
     for path, text in files.items():
         if not path.is_file() or path.read_text(encoding="utf-8") != text:
             path.write_text(text, encoding="utf-8")
@@ -237,19 +335,37 @@ def init(repo: Path, overrides: dict[str, str], force: bool = False) -> list[Pat
 
 
 # ---------------------------------------------------------------------- macro block
-_MACROS = (("EXPOSE", "", '"xsigma:expose"'), ("HIDE", "", '"xsigma:hide"'),
-           ("NAME", "(n)", '"xsigma:name=" n'), ("EXCEL", "(n)", '"xsigma:excel=" n'),
-           ("ONLY", "(langs)", '"xsigma:only=" langs'), ("PROPERTY", "", '"xsigma:property"'),
-           ("THREADSAFE", "", '"xsigma:threadsafe"'), ("VALUE", "(kind)", '"xsigma:value=" #kind'),
-           ("EXTENSIBLE", "", '"xsigma:extensible"'), ("NULLABLE", "", '"xsigma:nullable"'),
-           ("KEPT", "", '"xsigma:kept"'))
+_MACROS = (
+    ("EXPOSE", "", '"xsigma:expose"'),
+    ("HIDE", "", '"xsigma:hide"'),
+    ("NAME", "(n)", '"xsigma:name=" n'),
+    ("EXCEL", "(n)", '"xsigma:excel=" n'),
+    ("ONLY", "(langs)", '"xsigma:only=" langs'),
+    ("PROPERTY", "", '"xsigma:property"'),
+    ("THREADSAFE", "", '"xsigma:threadsafe"'),
+    ("VALUE", "(kind)", '"xsigma:value=" #kind'),
+    ("EXTENSIBLE", "", '"xsigma:extensible"'),
+    ("NULLABLE", "", '"xsigma:nullable"'),
+    ("KEPT", "", '"xsigma:kept"'),
+)
 
 
 def macro_block(prefix: str) -> str:
     """The annotation macros a library adds to its export header."""
-    return "\n".join([
-        "// Language-binding annotations, read by XsigmaBind (docs/annotations.md there). They",
-        "// expand to nothing unless XsigmaBind parses the headers (__XSIGMA_WRAP__).",
-        "#if defined(__XSIGMA_WRAP__) && defined(__clang__)",
-        *(f"#define {prefix}_{n}{a} __attribute__((annotate({t})))" for n, a, t in _MACROS),
-        "#else", *(f"#define {prefix}_{n}{a}" for n, a, _ in _MACROS), "#endif"]) + "\n"
+    return (
+        "\n".join(
+            [
+                "// Language-binding annotations, read by XsigmaBind (docs/annotations.md there). They",
+                "// expand to nothing unless XsigmaBind parses the headers (__XSIGMA_WRAP__).",
+                "#if defined(__XSIGMA_WRAP__) && defined(__clang__)",
+                *(
+                    f"#define {prefix}_{n}{a} __attribute__((annotate({t})))"
+                    for n, a, t in _MACROS
+                ),
+                "#else",
+                *(f"#define {prefix}_{n}{a}" for n, a, _ in _MACROS),
+                "#endif",
+            ]
+        )
+        + "\n"
+    )

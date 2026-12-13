@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 #include "xsigma_xll.h"
 
-#include <chrono>
 #include <cctype>
+#include <chrono>
 #include <deque>
 #include <mutex>
 #include <random>
@@ -51,11 +51,21 @@ std::string to_utf8(const char16_t* s, std::size_t n)
         {
             c = 0x10000 + ((c - 0xD800) << 10) + (s[++i] - 0xDC00U);
         }
-        if (c < 0x80) { out += static_cast<char>(c); continue; }
-        if (c < 0x800) { out += static_cast<char>(0xC0 | (c >> 6)); }
+        if (c < 0x80)
+        {
+            out += static_cast<char>(c);
+            continue;
+        }
+        if (c < 0x800)
+        {
+            out += static_cast<char>(0xC0 | (c >> 6));
+        }
         else
         {
-            if (c < 0x10000) { out += static_cast<char>(0xE0 | (c >> 12)); }
+            if (c < 0x10000)
+            {
+                out += static_cast<char>(0xE0 | (c >> 12));
+            }
             else
             {
                 out += static_cast<char>(0xF0 | (c >> 18));
@@ -80,13 +90,27 @@ std::u16string to_excel(const std::string& s, std::size_t limit)
         std::size_t next  = i + 1;
         for (int k = 0; k < extra; ++k, ++next)
         {
-            if (next >= s.size() || (static_cast<unsigned char>(s[next]) & 0xC0) != 0x80) { c = 0xFFFD; break; }
+            if (next >= s.size() || (static_cast<unsigned char>(s[next]) & 0xC0) != 0x80)
+            {
+                c = 0xFFFD;
+                break;
+            }
             c = (c << 6) | (static_cast<unsigned char>(s[next]) & 0x3FU);
         }
         i = next;
-        if (extra < 0) { c = 0xFFFD; }
-        if (out.size() + (c >= 0x10000 ? 1 : 0) > limit) { break; }
-        if (c < 0x10000) { out += static_cast<char16_t>(c); continue; }
+        if (extra < 0)
+        {
+            c = 0xFFFD;
+        }
+        if (out.size() + (c >= 0x10000 ? 1 : 0) > limit)
+        {
+            break;
+        }
+        if (c < 0x10000)
+        {
+            out += static_cast<char16_t>(c);
+            continue;
+        }
         out += static_cast<char16_t>(0xD800 + ((c - 0x10000) >> 10));
         out += static_cast<char16_t>(0xDC00 + ((c - 0x10000) & 0x3FF));
     }
@@ -124,10 +148,16 @@ cell* error_result(int32_t code)
 cell* to_excel(const table& t)
 {
     std::size_t columns = 0;
-    for (const auto& r : t.rows) { columns = std::max(columns, r.size()); }
-    if (t.rows.empty() || columns == 0) { return error_result(ERROR_NA); }
-    xsigma_capi::require(t.rows.size() <= 1048576 && columns <= 16384,
-        "the result is larger than a sheet");
+    for (const auto& r : t.rows)
+    {
+        columns = std::max(columns, r.size());
+    }
+    if (t.rows.empty() || columns == 0)
+    {
+        return error_result(ERROR_NA);
+    }
+    xsigma_capi::require(
+        t.rows.size() <= 1048576 && columns <= 16384, "the result is larger than a sheet");
     auto h = std::make_unique<holder>();
     h->cells.resize(t.rows.size() * columns);
     h->texts.reserve(h->cells.size());
@@ -165,7 +195,10 @@ cell* to_excel(const table& t)
             }
         }
     }
-    if (h->cells.size() == 1) { h->head = h->cells[0]; }
+    if (h->cells.size() == 1)
+    {
+        h->head = h->cells[0];
+    }
     else
     {
         h->head.array.cells   = h->cells.data();
@@ -187,7 +220,7 @@ struct cache
     int64_t                                               next = 1;
 };
 constexpr std::size_t MAX_REPLACED = 256;
-cache& handles()
+cache&                handles()
 {
     static cache c;
     return c;
@@ -199,10 +232,14 @@ const std::string& session()
     static const std::string word = []
     {
         std::random_device seed;
-        uint64_t           x = (static_cast<uint64_t>(seed()) << 32) ^ seed() ^
-                     static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count());
+        uint64_t           x =
+            (static_cast<uint64_t>(seed()) << 32) ^ seed() ^
+            static_cast<uint64_t>(std::chrono::system_clock::now().time_since_epoch().count());
         std::string text;
-        for (int i = 0; i < 6; ++i, x /= 36) { text += "0123456789abcdefghijklmnopqrstuvwxyz"[x % 36]; }
+        for (int i = 0; i < 6; ++i, x /= 36)
+        {
+            text += "0123456789abcdefghijklmnopqrstuvwxyz"[x % 36];
+        }
         return text;
     }();
     return word;
@@ -214,8 +251,14 @@ thread_local std::optional<std::string> current_cell;
 std::string calling_cell()
 {
     cell at{};
-    try { call_excel(CALLER, &at, {}); }
-    catch (const std::exception&) { return ""; }
+    try
+    {
+        call_excel(CALLER, &at, {});
+    }
+    catch (const std::exception&)
+    {
+        return "";
+    }
     std::string key;
     if ((at.type & TYPE_BITS) == HERE)
     {
@@ -237,11 +280,14 @@ void call_excel(int function, cell* result, std::initializer_list<cell*> argumen
 #if defined(_WIN32)
     if (entry_point() == nullptr)
     {
-        entry_point() = reinterpret_cast<excel_function>(reinterpret_cast<void*>(
-            ::GetProcAddress(::GetModuleHandleW(nullptr), "MdCallBack12")));
+        entry_point() = reinterpret_cast<excel_function>(
+            reinterpret_cast<void*>(::GetProcAddress(::GetModuleHandleW(nullptr), "MdCallBack12")));
     }
 #endif
-    if (entry_point() == nullptr) { throw std::runtime_error("not running in Excel"); }
+    if (entry_point() == nullptr)
+    {
+        throw std::runtime_error("not running in Excel");
+    }
     std::vector<cell*> list(arguments);
     const int status = entry_point()(function, static_cast<int>(list.size()), list.data(), result);
     if (status != 0)
@@ -255,10 +301,13 @@ std::string keep(xsigma_object* object)
 {
     std::shared_ptr<xsigma_object> owned(object);
     std::string                    kind = object->type;
-    kind.erase(0, kind.rfind(':') + 1);  // demo::circle -> circle; npos + 1 is 0
+    kind.erase(0, kind.rfind(':') + 1);               // demo::circle -> circle; npos + 1 is 0
     std::vector<std::shared_ptr<xsigma_object>> old;  // destroyed after the lock is released
-    const bool first = !current_cell.has_value();
-    if (first) { current_cell = calling_cell(); }
+    const bool                                  first = !current_cell.has_value();
+    if (first)
+    {
+        current_cell = calling_cell();
+    }
     cache&                            c = handles();
     const std::lock_guard<std::mutex> lock(c.guard);
     if (first && !current_cell->empty())
@@ -274,7 +323,10 @@ std::string keep(xsigma_object* object)
     }
     std::string id = kind + ":" + session() + "-" + std::to_string(c.next++);
     c.objects.emplace(id, std::move(owned));
-    if (!current_cell->empty()) { c.by_cell[*current_cell].push_back(id); }
+    if (!current_cell->empty())
+    {
+        c.by_cell[*current_cell].push_back(id);
+    }
     return id;
 }
 
@@ -284,11 +336,16 @@ std::shared_ptr<xsigma_object> find(const cell& at)
     cache&                            c  = handles();
     const std::lock_guard<std::mutex> lock(c.guard);
     const auto                        found = c.objects.find(id);
-    if (found != c.objects.end()) { return found->second; }
+    if (found != c.objects.end())
+    {
+        return found->second;
+    }
     const bool ours = id.find(":" + session() + "-") != std::string::npos;
-    throw std::invalid_argument("there is no object called \"" + id + "\"" +
+    throw std::invalid_argument(
+        "there is no object called \"" + id + "\"" +
         (ours || id.find(':') == std::string::npos ? "" : " in this session of Excel") +
-        "; calculate the cell that makes it again" + (ours ? "" : " (Ctrl+Alt+F9 does it for all)"));
+        "; calculate the cell that makes it again" +
+        (ours ? "" : " (Ctrl+Alt+F9 does it for all)"));
 }
 
 //---------------------------------------------------------------------- arguments
@@ -304,7 +361,10 @@ view look(const cell* a)
 bool blank(const cell& c)
 {
     const uint32_t type = c.type & TYPE_BITS;
-    if (type == ERROR_VALUE) { throw error_in_cell{c.error}; }
+    if (type == ERROR_VALUE)
+    {
+        throw error_in_cell{c.error};
+    }
     return type == MISSING || type == EMPTY || (type == TEXT && c.text[0] == 0);
 }
 
@@ -312,17 +372,27 @@ double to_number(const cell& c)
 {
     switch (c.type & TYPE_BITS)
     {
-    case NUMBER: return c.number;
-    case INTEGER: return c.integer;
-    case ERROR_VALUE: throw error_in_cell{c.error};
-    default: throw std::invalid_argument("expected a number");
+    case NUMBER:
+        return c.number;
+    case INTEGER:
+        return c.integer;
+    case ERROR_VALUE:
+        throw error_in_cell{c.error};
+    default:
+        throw std::invalid_argument("expected a number");
     }
 }
 
 bool to_bool(const cell& c)
 {
-    if ((c.type & TYPE_BITS) == BOOLEAN) { return c.boolean != 0; }
-    if ((c.type & TYPE_BITS) == TEXT) { throw std::invalid_argument("expected TRUE or FALSE"); }
+    if ((c.type & TYPE_BITS) == BOOLEAN)
+    {
+        return c.boolean != 0;
+    }
+    if ((c.type & TYPE_BITS) == TEXT)
+    {
+        throw std::invalid_argument("expected TRUE or FALSE");
+    }
     return to_number(c) != 0;
 }
 
@@ -330,9 +400,12 @@ std::string to_text(const cell& c)
 {
     switch (c.type & TYPE_BITS)
     {
-    case TEXT: return to_utf8(c.text + 1, c.text[0]);
-    case BOOLEAN: return c.boolean != 0 ? "TRUE" : "FALSE";
-    default: break;
+    case TEXT:
+        return to_utf8(c.text + 1, c.text[0]);
+    case BOOLEAN:
+        return c.boolean != 0 ? "TRUE" : "FALSE";
+    default:
+        break;
     }
     const double x = to_number(c);  // a cell holding 360 where the text "360" is meant
     char         buffer[32];
@@ -346,7 +419,10 @@ bool same_word(const std::string& a, const char* b)
     for (; i < a.size() && b[i] != 0; ++i)
     {
         if (std::toupper(static_cast<unsigned char>(a[i])) !=
-            std::toupper(static_cast<unsigned char>(b[i]))) { return false; }
+            std::toupper(static_cast<unsigned char>(b[i])))
+        {
+            return false;
+        }
     }
     return i == a.size() && b[i] == 0;
 }
@@ -358,8 +434,10 @@ int to_date(const cell& c)
     const double x = to_number(c);
     xsigma_capi::require(x >= 1 && x < 2958466 && x != 60, "expected a date");
     xsigma_capi::require(x == std::floor(x), "expected a date without a time of day");
-    const year_month_day d{sys_days{year{1899} / 12 / 31} + days{static_cast<int>(x) - (x > 60 ? 1 : 0)}};
-    return static_cast<int>(d.year()) * 10000 + static_cast<int>(static_cast<unsigned>(d.month())) * 100 +
+    const year_month_day d{
+        sys_days{year{1899} / 12 / 31} + days{static_cast<int>(x) - (x > 60 ? 1 : 0)}};
+    return static_cast<int>(d.year()) * 10000 +
+           static_cast<int>(static_cast<unsigned>(d.month())) * 100 +
            static_cast<int>(static_cast<unsigned>(d.day()));
 }
 
@@ -368,7 +446,10 @@ double from_date(int yyyymmdd)
     using namespace std::chrono;
     const sys_days day{year{yyyymmdd / 10000} / (yyyymmdd / 100 % 100) / (yyyymmdd % 100)};
     const auto     n = (day - sys_days{year{1899} / 12 / 31}).count();
-    if (n < 1) { throw std::runtime_error("Excel has no dates before 1900"); }
+    if (n < 1)
+    {
+        throw std::runtime_error("Excel has no dates before 1900");
+    }
     return static_cast<double>(n + (n >= 60 ? 1 : 0));
 }
 
@@ -385,11 +466,17 @@ int count(std::initializer_list<const cell*> arguments, std::initializer_list<in
     for (const cell* a : arguments)
     {
         ++i;
-        if (!unset(a)) { given = i; }
+        if (!unset(a))
+        {
+            given = i;
+        }
     }
     for (const int n : allowed)
     {
-        if (n >= given) { return n; }
+        if (n >= given)
+        {
+            return n;
+        }
     }
     return given;  // not reached: the largest allowed number is the number of arguments
 }
@@ -399,19 +486,25 @@ fields::fields(std::initializer_list<const cell*> pairs, std::vector<const char*
     for (const auto* at = pairs.begin(); at != pairs.end(); at += 2)
     {
         const cell* value = at[1];
-        if (unset(at[0]) && unset(value)) { continue; }
+        if (unset(at[0]) && unset(value))
+        {
+            continue;
+        }
         const std::string name = unset(at[0]) ? "" : to_text(*at[0]);
         std::string       known;
         const char*       found = nullptr;
         for (const char* n : names)
         {
-            if (same_word(name, n)) { found = n; }
+            if (same_word(name, n))
+            {
+                found = n;
+            }
             known += (known.empty() ? "" : ", ") + std::string(n);
         }
         if (found == nullptr)
         {
             throw std::invalid_argument("there is no field \"" + name +
-                "\"; give the name of a field before each value: " + known);
+                                        "\"; give the name of a field before each value: " + known);
         }
         if (!given_.emplace(found, value).second)
         {
@@ -438,9 +531,18 @@ cell* finish(const char* name, const std::function<table()>& body)
     {
         return to_excel(body());
     }
-    catch (const error_in_cell& e) { return error_result(e.code); }
-    catch (const std::exception& e) { return fail(e.what()); }
-    catch (...) { return fail("unknown C++ exception"); }
+    catch (const error_in_cell& e)
+    {
+        return error_result(e.code);
+    }
+    catch (const std::exception& e)
+    {
+        return fail(e.what());
+    }
+    catch (...)
+    {
+        return fail("unknown C++ exception");
+    }
 }
 
 namespace
@@ -458,20 +560,38 @@ void add(const function_info& f, cell* addin)
     types += f.threadsafe ? "$" : "";
     types += f.changes ? "!" : "";
     std::vector<std::u16string> texts;
-    for (const std::string& s : {std::string(f.symbol), types, std::string(f.name), names,
-             std::string("1"), std::string(addin_title()), std::string(), std::string(),
+    for (const std::string& s : {std::string(f.symbol),
+             types,
+             std::string(f.name),
+             names,
+             std::string("1"),
+             std::string(addin_title()),
+             std::string(),
+             std::string(),
              std::string(f.help)})
     {
         texts.push_back(to_excel(s, MAX_HELP));
     }
-    for (const auto& a : f.arguments) { texts.push_back(to_excel(a.second, MAX_HELP)); }
+    for (const auto& a : f.arguments)
+    {
+        texts.push_back(to_excel(a.second, MAX_HELP));
+    }
     // Excel's Function Wizard cuts the last two characters of the last help text.
-    if (!f.arguments.empty()) { texts.back() = to_excel(std::string(f.arguments.back().second) + "  ", MAX_HELP); }
+    if (!f.arguments.empty())
+    {
+        texts.back() = to_excel(std::string(f.arguments.back().second) + "  ", MAX_HELP);
+    }
     std::vector<cell> cells;
     cells.reserve(texts.size());
-    for (const auto& t : texts) { cells.push_back(text_cell(t)); }
+    for (const auto& t : texts)
+    {
+        cells.push_back(text_cell(t));
+    }
     std::vector<cell*> list{addin};
-    for (auto& c : cells) { list.push_back(&c); }
+    for (auto& c : cells)
+    {
+        list.push_back(&c);
+    }
     cell      done{};
     const int status = entry_point()(REGISTER, static_cast<int>(list.size()), list.data(), &done);
     if (status != 0 || (done.type & TYPE_BITS) == ERROR_VALUE)
@@ -496,14 +616,27 @@ XSIGMA_XLL_EXPORT int xlAutoOpen()
     {
         cell addin{};
         xsigma_xll::call_excel(xsigma_xll::ADDIN_NAME, &addin, {});
-        for (const auto& f : xsigma_xll::functions()) { xsigma_xll::add(f, &addin); }
-        static const std::string        prefix = xsigma_xll::addin_prefix();
-        static const std::string        error  = prefix + ".LASTERROR";
-        static const std::string        list   = prefix + ".HANDLES";
-        xsigma_xll::add({"xsigma_xll_last_error", error.c_str(), "Why the last #VALUE! was returned.",
-                            false, true, {}}, &addin);
-        xsigma_xll::add({"xsigma_xll_handles", list.c_str(), "The objects made by formulas, and their cells.",
-                            false, true, {}}, &addin);
+        for (const auto& f : xsigma_xll::functions())
+        {
+            xsigma_xll::add(f, &addin);
+        }
+        static const std::string prefix = xsigma_xll::addin_prefix();
+        static const std::string error  = prefix + ".LASTERROR";
+        static const std::string list   = prefix + ".HANDLES";
+        xsigma_xll::add({"xsigma_xll_last_error",
+                            error.c_str(),
+                            "Why the last #VALUE! was returned.",
+                            false,
+                            true,
+                            {}},
+            &addin);
+        xsigma_xll::add({"xsigma_xll_handles",
+                            list.c_str(),
+                            "The objects made by formulas, and their cells.",
+                            false,
+                            true,
+                            {}},
+            &addin);
         cell* a = &addin;
         xsigma_xll::entry_point()(xsigma_xll::FREE, 1, &a, nullptr);
         return 1;
@@ -515,7 +648,10 @@ XSIGMA_XLL_EXPORT int xlAutoOpen()
 }
 
 // Excel also calls this when the user then cancels closing it, so the objects are kept.
-XSIGMA_XLL_EXPORT int xlAutoClose() { return 1; }
+XSIGMA_XLL_EXPORT int xlAutoClose()
+{
+    return 1;
+}
 
 XSIGMA_XLL_EXPORT void xlAutoFree12(cell* result)
 {
@@ -525,11 +661,12 @@ XSIGMA_XLL_EXPORT void xlAutoFree12(cell* result)
 // The add-in's name in the Add-Ins dialog.
 XSIGMA_XLL_EXPORT cell* xlAddInManagerInfo12(const cell* action)
 {
-    return xsigma_xll::finish("xlAddInManagerInfo12", [action]
-    {
-        xsigma_capi::require(xsigma_xll::to_number(*action) == 1, "unknown action");
-        return xsigma_xll::put(std::string(xsigma_xll::addin_title()));
-    });
+    return xsigma_xll::finish("xlAddInManagerInfo12",
+        [action]
+        {
+            xsigma_capi::require(xsigma_xll::to_number(*action) == 1, "unknown action");
+            return xsigma_xll::put(std::string(xsigma_xll::addin_title()));
+        });
 }
 
 XSIGMA_XLL_EXPORT cell* xsigma_xll_last_error()
@@ -544,15 +681,28 @@ XSIGMA_XLL_EXPORT cell* xsigma_xll_last_error()
 
 XSIGMA_XLL_EXPORT cell* xsigma_xll_handles()
 {
-    return xsigma_xll::finish("HANDLES", []
-    {
-        auto&                             c = xsigma_xll::handles();
-        const std::lock_guard<std::mutex> lock(c.guard);
-        std::map<std::string, std::string> cells;
-        for (const auto& [at, ids] : c.by_cell) { for (const auto& id : ids) { cells[id] = at; } }
-        for (const auto& id : c.replaced) { cells[id] = "(replaced)"; }
-        xsigma_xll::table out;
-        for (const auto& [id, object] : c.objects) { out.rows.push_back({id, std::string(object->type), cells[id]}); }
-        return out;
-    });
+    return xsigma_xll::finish("HANDLES",
+        []
+        {
+            auto&                              c = xsigma_xll::handles();
+            const std::lock_guard<std::mutex>  lock(c.guard);
+            std::map<std::string, std::string> cells;
+            for (const auto& [at, ids] : c.by_cell)
+            {
+                for (const auto& id : ids)
+                {
+                    cells[id] = at;
+                }
+            }
+            for (const auto& id : c.replaced)
+            {
+                cells[id] = "(replaced)";
+            }
+            xsigma_xll::table out;
+            for (const auto& [id, object] : c.objects)
+            {
+                out.rows.push_back({id, std::string(object->type), cells[id]});
+            }
+            return out;
+        });
 }

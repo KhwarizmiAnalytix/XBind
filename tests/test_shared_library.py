@@ -40,19 +40,47 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
         build = root / part
         with pytest.MonkeyPatch.context() as patch:
             patch.setenv("PYTHONPATH", str(site))  # the installed xsb.demo, for IMPORTS
-            run_cmake(source, build, "Ninja", ("",), f"-DPART={part}", f"-DLANGUAGES={languages}",
-                      f"-DDEMO_JAR={root / 'prefix' / 'java' / 'demo.jar'}" if java_home() else "-DDEMO_JAR=")
-        for component, prefix in (("python", site), ("capi", root / "prefix"),
-                                  ("java", root / "prefix")):
-            subprocess.run([shutil.which("cmake") or "cmake", "--install", str(build), "--prefix",
-                            str(prefix), "--component", component], check=True, capture_output=True)
+            run_cmake(
+                source,
+                build,
+                "Ninja",
+                ("",),
+                f"-DPART={part}",
+                f"-DLANGUAGES={languages}",
+                f"-DDEMO_JAR={root / 'prefix' / 'java' / 'demo.jar'}"
+                if java_home()
+                else "-DDEMO_JAR=",
+            )
+        for component, prefix in (
+            ("python", site),
+            ("capi", root / "prefix"),
+            ("java", root / "prefix"),
+        ):
+            subprocess.run(
+                [
+                    shutil.which("cmake") or "cmake",
+                    "--install",
+                    str(build),
+                    "--prefix",
+                    str(prefix),
+                    "--component",
+                    component,
+                ],
+                check=True,
+                capture_output=True,
+            )
         shutil.rmtree(build)
     return root
 
 
 def _shared(folder: Path) -> list[str]:
-    return sorted({p.name.split(".")[0].removeprefix("lib") for p in folder.iterdir()
-                   if p.suffix in (".dylib", ".dll", ".pyd") or ".so" in p.suffixes})
+    return sorted(
+        {
+            p.name.split(".")[0].removeprefix("lib")
+            for p in folder.iterdir()
+            if p.suffix in (".dylib", ".dll", ".pyd") or ".so" in p.suffixes
+        }
+    )
 
 
 def test_only_one_package_ships_the_library(installed: Path) -> None:
@@ -65,9 +93,17 @@ def test_only_one_package_ships_the_library(installed: Path) -> None:
 
 def test_python_packages_share_the_library(installed: Path) -> None:
     env = {**os.environ, "PYTHONPATH": str(installed / "site")}
-    proc = subprocess.run([sys.executable, "-c", CHECK], env=env, capture_output=True, text=True,
-                          timeout=120, check=False)
-    assert proc.returncode == 0 and proc.stdout.strip() == "ok", proc.stdout + proc.stderr
+    proc = subprocess.run(
+        [sys.executable, "-c", CHECK],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert proc.returncode == 0 and proc.stdout.strip() == "ok", (
+        proc.stdout + proc.stderr
+    )
 
 
 def test_c_libraries_share_the_library(installed: Path) -> None:
@@ -75,8 +111,13 @@ def test_c_libraries_share_the_library(installed: Path) -> None:
     assert _shared(folder) == ["demo", "demo_capi", "demobase", "second_capi"]
     path = next(p for p in folder.iterdir() if "second_capi" in p.name)
     code = f"import ctypes; ctypes.CDLL({str(path)!r}).second_capi_version()"
-    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
-                          timeout=120, check=False)
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
     assert proc.returncode == 0, proc.stderr
 
 

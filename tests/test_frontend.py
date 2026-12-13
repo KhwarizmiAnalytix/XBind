@@ -33,7 +33,9 @@ def test_hide_and_access(demo) -> None:  # type: ignore[no-untyped-def]
     circle = index.classes["demo::circle"]
     assert "internal_only" not in {m.name for m in circle.methods}
     shape = index.classes["demo::shape"]
-    assert {c.access for c in shape.constructors} == {"protected"}  # EXTENSIBLE keeps them
+    assert {c.access for c in shape.constructors} == {
+        "protected"
+    }  # EXTENSIBLE keeps them
     assert shape.extensible and shape.abstract and shape.has_virtual_destructor
 
 
@@ -49,8 +51,10 @@ def test_types_are_portable(demo) -> None:  # type: ignore[no-untyped-def]
     _, index, _ = demo
     reg = index.classes["demo::shape_registry"]
     m = next(m for m in reg.methods if m.name == "register_shape")
-    assert [p.type.cpp for p in m.params] == ["const std::string&",
-                                              "std::shared_ptr<const demo::shape>"]
+    assert [p.type.cpp for p in m.params] == [
+        "const std::string&",
+        "std::shared_ptr<const demo::shape>",
+    ]
     vec = index.classes["demo::vector_d"]
     size = next(m for m in vec.methods if m.name == "size")
     assert size.returns.cpp == "std::size_t"

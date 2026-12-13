@@ -23,10 +23,26 @@ from pathlib import Path
 
 #: Flags worth forwarding from a real compile command; everything else (optimisation,
 #: warnings, output files) is irrelevant to the parse.
-_KEEP_WITH_VALUE = ("-I", "-isystem", "-iquote", "-D", "-U", "-include", "-isysroot",
-                    "--sysroot", "-idirafter")
-_KEEP_SINGLE = ("-std=", "-stdlib=", "-fms-extensions", "-fms-compatibility",
-                "-fdelayed-template-parsing", "--target=", "-target")
+_KEEP_WITH_VALUE = (
+    "-I",
+    "-isystem",
+    "-iquote",
+    "-D",
+    "-U",
+    "-include",
+    "-isysroot",
+    "--sysroot",
+    "-idirafter",
+)
+_KEEP_SINGLE = (
+    "-std=",
+    "-stdlib=",
+    "-fms-extensions",
+    "-fms-compatibility",
+    "-fdelayed-template-parsing",
+    "--target=",
+    "-target",
+)
 
 
 def read_flags_file(path: Path) -> list[str]:
@@ -51,16 +67,26 @@ def _filter(args: list[str], directory: Path) -> list[str]:
         for flag in _KEEP_WITH_VALUE:
             if arg == flag and i + 1 < len(args):
                 value = args[i + 1]
-                if flag in ("-I", "-isystem", "-iquote", "-idirafter") and not Path(value).is_absolute():
+                if (
+                    flag in ("-I", "-isystem", "-iquote", "-idirafter")
+                    and not Path(value).is_absolute()
+                ):
                     value = str((directory / value).resolve())
                 out += [flag, value]
                 i += 2
                 matched = True
                 break
-            if arg.startswith(flag) and len(arg) > len(flag) and flag.startswith("-") \
-                    and flag not in ("-include",):
-                value = arg[len(flag):]
-                if flag in ("-I", "-isystem", "-iquote") and not Path(value).is_absolute():
+            if (
+                arg.startswith(flag)
+                and len(arg) > len(flag)
+                and flag.startswith("-")
+                and flag not in ("-include",)
+            ):
+                value = arg[len(flag) :]
+                if (
+                    flag in ("-I", "-isystem", "-iquote")
+                    and not Path(value).is_absolute()
+                ):
                     value = str((directory / value).resolve())
                 out.append(flag + value)
                 i += 1
@@ -84,7 +110,9 @@ def from_compile_commands(path: Path, prefer_under: Path | None = None) -> list[
     if prefer_under is not None:
         root = prefer_under.resolve().parent
         for entry in entries:
-            if str(Path(entry["directory"], entry["file"]).resolve()).startswith(str(root)):
+            if str(Path(entry["directory"], entry["file"]).resolve()).startswith(
+                str(root)
+            ):
                 chosen = entry
                 break
     args = chosen.get("arguments") or shlex.split(chosen.get("command", ""))
@@ -94,11 +122,17 @@ def from_compile_commands(path: Path, prefer_under: Path | None = None) -> list[
 def platform_defaults(flags: list[str]) -> list[str]:
     """Flags the parse needs on this host that a real compiler driver adds implicitly."""
     extra: list[str] = []
-    if platform.system() == "Darwin" and not any(f.startswith(("-isysroot", "--sysroot"))
-                                                 for f in flags):
+    if platform.system() == "Darwin" and not any(
+        f.startswith(("-isysroot", "--sysroot")) for f in flags
+    ):
         try:
-            sdk = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True,
-                                 check=True, timeout=20).stdout.strip()
+            sdk = subprocess.run(
+                ["xcrun", "--show-sdk-path"],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=20,
+            ).stdout.strip()
         except (OSError, subprocess.SubprocessError):
             sdk = ""
         if sdk:

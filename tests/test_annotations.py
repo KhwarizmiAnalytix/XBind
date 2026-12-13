@@ -7,8 +7,15 @@ from xsigma_bind import annotations as annot
 
 
 def test_flags_and_values() -> None:
-    a = annot.parse(["xsigma:expose", "xsigma:value=ymd", "xsigma:excel=DT.X",
-                     "xsigma:only=python,csharp", "other:ignored"])
+    a = annot.parse(
+        [
+            "xsigma:expose",
+            "xsigma:value=ymd",
+            "xsigma:excel=DT.X",
+            "xsigma:only=python,csharp",
+            "other:ignored",
+        ]
+    )
     assert a.expose and a.value == "ymd" and a.excel == "DT.X"
     assert a.only == ["python", "csharp"]
     assert not a.problems

@@ -48,12 +48,18 @@ def annotated_headers(headers: list[Path], prefix: str) -> list[Path]:
     # A library may wrap the macro: `#define LIB_CLASS LIB_VISIBILITY LIB_EXPOSE`.
     grew = True
     while grew:
-        found = {name for name, body in defines
-                 if f"{PREFIX}expose" in body or not macros.isdisjoint(_WORD.findall(body))}
+        found = {
+            name
+            for name, body in defines
+            if f"{PREFIX}expose" in body or not macros.isdisjoint(_WORD.findall(body))
+        }
         grew = not found <= macros
         macros |= found
-    return [h for h in headers
-            if f'"{PREFIX}' in bodies[h] or not macros.isdisjoint(_WORD.findall(bodies[h]))]
+    return [
+        h
+        for h in headers
+        if f'"{PREFIX}' in bodies[h] or not macros.isdisjoint(_WORD.findall(bodies[h]))
+    ]
 
 
 def digest(roots: list[Path], headers: list[str]) -> str:
