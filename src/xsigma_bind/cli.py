@@ -20,7 +20,7 @@ import sys
 import warnings
 from pathlib import Path
 
-from xsigma_bind import __version__, plugins, SCHEMA_VERSION
+from xsigma_bind import SCHEMA_VERSION, __version__, plugins
 from xsigma_bind.annotations import LANGUAGES
 from xsigma_bind.diagnostics import BindError, Diagnostic, Severity
 from xsigma_bind.frontend.headers import annotated_headers, digest, discover_headers
@@ -99,7 +99,7 @@ def _headers(args: argparse.Namespace) -> list[Path]:
 # ---------------------------------------------------------------------- commands
 def cmd_parse(args: argparse.Namespace) -> int:
     from xsigma_bind.frontend import flags as flagmod
-    from xsigma_bind.frontend.parser import parse, ParseOptions
+    from xsigma_bind.frontend.parser import ParseOptions, parse
     from xsigma_bind.model.resolve import resolve
     from xsigma_bind.model.validate import validate
 

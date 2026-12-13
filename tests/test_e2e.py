@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from conftest import libclang_problem, ROOT
+from conftest import ROOT, libclang_problem
 
 pytestmark = pytest.mark.e2e
 

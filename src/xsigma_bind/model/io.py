@@ -16,7 +16,7 @@ import json
 import types
 from functools import cache
 from pathlib import Path
-from typing import Any, cast, get_args, get_origin, get_type_hints, TypeVar, Union
+from typing import Any, TypeVar, Union, cast, get_args, get_origin, get_type_hints
 
 from xsigma_bind import SCHEMA_VERSION
 from xsigma_bind.diagnostics import BindError, Diagnostic, Severity

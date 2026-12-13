@@ -42,7 +42,7 @@ def test_expose_wrapped_in_another_macro(tmp_path: Path) -> None:
 
 @needs_libclang
 def test_nothing_annotated_is_an_error(tmp_path: Path) -> None:
-    from xsigma_bind.frontend.parser import parse, ParseOptions
+    from xsigma_bind.frontend.parser import ParseOptions, parse
 
     (tmp_path / "plain.h").write_text("class a {};\n", encoding="utf-8")
     with pytest.raises(BindError, match="uses LIB_EXPOSE"):

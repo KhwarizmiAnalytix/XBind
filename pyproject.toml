@@ -66,6 +66,9 @@ skip = "ThirdParty,third_party,vendor,.git,build,build_*,build-*,bazel-*,.venv,_
 
 [tool.ruff]
 line-length = 88
-target-version = "py312"
+# The oldest Python that requires-python allows: newer syntax would break it.
+target-version = "py310"
+# Generated code, compared with what the generator writes.
+extend-exclude = ["tests/golden"]
 
 [tool.ruff.format]

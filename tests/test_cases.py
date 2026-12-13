@@ -9,7 +9,7 @@ from __future__ import annotations
 from conftest import FIXTURES, needs_libclang
 
 from xsigma_bind.diagnostics import Severity
-from xsigma_bind.frontend.parser import parse, ParseOptions
+from xsigma_bind.frontend.parser import ParseOptions, parse
 from xsigma_bind.model.api import Class, Function, TypeIndex
 from xsigma_bind.model.resolve import resolve
 from xsigma_bind.model.validate import validate

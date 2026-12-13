@@ -45,7 +45,7 @@ def pytest_runtest_makereport() -> Generator[
 def libclang_problem() -> str:
     """Empty when libclang can parse C++20 standard headers on this machine."""
     try:
-        from xsigma_bind.frontend.parser import parse, ParseOptions
+        from xsigma_bind.frontend.parser import ParseOptions, parse
 
         parse(
             ParseOptions(
@@ -71,7 +71,7 @@ def parse_dir(
     languages: tuple[str, ...] = ("python",),
     extra_includes: tuple[Path, ...] = (),
 ) -> tuple[Module, TypeIndex, list[Diagnostic]]:
-    from xsigma_bind.frontend.parser import parse, ParseOptions
+    from xsigma_bind.frontend.parser import ParseOptions, parse
     from xsigma_bind.model.resolve import resolve
     from xsigma_bind.model.validate import validate
 

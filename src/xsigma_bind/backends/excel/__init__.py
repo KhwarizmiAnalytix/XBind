@@ -23,7 +23,8 @@ from typing import ClassVar
 
 from xsigma_bind import __version__
 from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec
-from xsigma_bind.backends.capi import object_support, RUNTIME as CAPI_RUNTIME, storage
+from xsigma_bind.backends.capi import RUNTIME as CAPI_RUNTIME
+from xsigma_bind.backends.capi import object_support, storage
 from xsigma_bind.diagnostics import BindError, DiagnosticSink
 from xsigma_bind.model import naming
 from xsigma_bind.model.api import Class, Module, Param, TypeIndex, TypeRef

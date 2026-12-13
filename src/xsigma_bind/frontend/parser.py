@@ -23,12 +23,14 @@ from typing import Any
 
 import clang.cindex as ci  # type: ignore[import-untyped]
 
-from xsigma_bind import __version__, annotations as annot, WRAP_DEFINE
+from xsigma_bind import WRAP_DEFINE, __version__
+from xsigma_bind import annotations as annot
 from xsigma_bind.diagnostics import BindError, DiagnosticSink
-from xsigma_bind.frontend import flags as flagmod, libclang
+from xsigma_bind.frontend import flags as flagmod
+from xsigma_bind.frontend import libclang
 from xsigma_bind.frontend.headers import annotated_headers, digest, discover_headers
-from xsigma_bind.frontend.probes import CLASS_KINDS, Members, place, Probes, targets_of
-from xsigma_bind.frontend.types import qualname, TypeMapper
+from xsigma_bind.frontend.probes import CLASS_KINDS, Members, Probes, place, targets_of
+from xsigma_bind.frontend.types import TypeMapper, qualname
 from xsigma_bind.model import api
 from xsigma_bind.model.docs import parse_comment
 from xsigma_bind.model.lowering import EXCEPTIONS, signature

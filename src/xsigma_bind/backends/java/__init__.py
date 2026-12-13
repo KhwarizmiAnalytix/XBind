@@ -27,7 +27,7 @@ from typing import ClassVar
 
 from xsigma_bind import __version__
 from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec
-from xsigma_bind.backends.capi.plan import CFunction, CParam, make_plan, Plan
+from xsigma_bind.backends.capi.plan import CFunction, CParam, Plan, make_plan
 from xsigma_bind.diagnostics import BindError, DiagnosticSink
 from xsigma_bind.model import naming
 from xsigma_bind.model.api import (

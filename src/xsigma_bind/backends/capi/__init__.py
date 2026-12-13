@@ -19,17 +19,17 @@ from typing import ClassVar
 from xsigma_bind import __version__, plugins
 from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec
 from xsigma_bind.backends.capi.plan import (
-    CFunction,
-    CParam,
     DIRECT,
     LANGUAGES,
-    make_plan,
+    CFunction,
+    CParam,
     Plan,
+    make_plan,
 )
 from xsigma_bind.model import naming
 from xsigma_bind.model.api import Class, Module, TypeIndex, TypeRef
 from xsigma_bind.model.lowering import arities, implementation_scope, selected
-from xsigma_bind.model.value_kinds import has_invalid, WIRES
+from xsigma_bind.model.value_kinds import WIRES, has_invalid
 
 RUNTIME = Path(__file__).parent / "runtime"
 _RT = "xsigma_capi"
