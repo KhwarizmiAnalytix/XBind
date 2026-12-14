@@ -823,6 +823,22 @@ function(xsigma_add_python_interpreter name)
   endif()
   set(_generated "${CMAKE_CURRENT_BINARY_DIR}/${name}_interpreter/$<CONFIG>")
   list(JOIN _dirs "${_separator}" _dirs)
+  set(_home "")
+  if(WIN32)
+    # Windows looks for the standard library next to python3xx.dll, which is
+    # copied next to ${name}: without the home, sys.prefix is the build tree and
+    # the site-packages of the installation are not found. A virtual environment
+    # is still found from the program name.
+    execute_process(
+      COMMAND "${Python3_EXECUTABLE}" -c "import sys; print(sys.base_prefix)"
+      OUTPUT_VARIABLE _base_prefix
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      COMMAND_ERROR_IS_FATAL ANY
+    )
+    set(_home
+        "static const wchar_t* const xsb_home = LR\"xsb(${_base_prefix})xsb\";\n"
+    )
+  endif()
   file(
     GENERATE
     OUTPUT "${_generated}/interpreter_paths.h"
@@ -831,7 +847,7 @@ function(xsigma_add_python_interpreter name)
 #pragma once
 static const ${_char}* const xsb_python = ${_wide}R\"xsb(${_python})xsb\";
 static const ${_char}* const xsb_modules = ${_wide}R\"xsb(${_dirs})xsb\";
-"
+${_home}"
   )
 
   add_executable(
@@ -847,6 +863,13 @@ static const ${_char}* const xsb_modules = ${_wide}R\"xsb(${_dirs})xsb\";
     add_dependencies(${name} ${_target}_python)
   endforeach()
   if(WIN32)
+    # The C runtime of python3xx.dll in every configuration: with the debug one
+    # here, that runtime does not know it is in a console program, so redirecting
+    # stdin, stdout or stderr leaves the Win32 handles behind and subprocess
+    # fails with "invalid handle".
+    set_target_properties(
+      ${name} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL
+    )
     # python3xx.dll is rarely on PATH; python3.dll is for modules that use the
     # stable ABI.
     get_filename_component(

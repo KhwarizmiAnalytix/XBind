@@ -61,6 +61,11 @@ template <typename Char> int run(int argc, Char** argv)
     {
         status = PyConfig_SetString(&config, &config.program_name, xsb_python);
     }
+    // See XsigmaBind.cmake. PYTHONHOME, when set, still wins.
+    if (PyStatus_Exception(status) == 0 && _wgetenv(L"PYTHONHOME") == nullptr)
+    {
+        status = PyConfig_SetString(&config, &config.home, xsb_home);
+    }
 #else
     PyStatus status = PyConfig_SetBytesArgv(&config, argc, argv);
     if (PyStatus_Exception(status) == 0)
