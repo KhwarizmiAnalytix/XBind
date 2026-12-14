@@ -605,12 +605,14 @@ void add(const function_info& f, cell* addin)
 using xsigma_xll::cell;
 
 //---------------------------------------------------------------------- called by Excel
-XSIGMA_XLL_EXPORT void SetExcel12EntryPt(xsigma_xll::excel_function function)
+XSIGMA_XLL_NAME(SetExcel12EntryPt, 4)
+XSIGMA_XLL_EXPORT void XSIGMA_XLL_CALL SetExcel12EntryPt(xsigma_xll::excel_function function)
 {
     xsigma_xll::entry_point() = function;
 }
 
-XSIGMA_XLL_EXPORT int xlAutoOpen()
+XSIGMA_XLL_NAME(xlAutoOpen, 0)
+XSIGMA_XLL_EXPORT int XSIGMA_XLL_CALL xlAutoOpen()
 {
     try
     {
@@ -648,18 +650,21 @@ XSIGMA_XLL_EXPORT int xlAutoOpen()
 }
 
 // Excel also calls this when the user then cancels closing it, so the objects are kept.
-XSIGMA_XLL_EXPORT int xlAutoClose()
+XSIGMA_XLL_NAME(xlAutoClose, 0)
+XSIGMA_XLL_EXPORT int XSIGMA_XLL_CALL xlAutoClose()
 {
     return 1;
 }
 
-XSIGMA_XLL_EXPORT void xlAutoFree12(cell* result)
+XSIGMA_XLL_NAME(xlAutoFree12, 4)
+XSIGMA_XLL_EXPORT void XSIGMA_XLL_CALL xlAutoFree12(cell* result)
 {
     delete reinterpret_cast<xsigma_xll::holder*>(result);
 }
 
 // The add-in's name in the Add-Ins dialog.
-XSIGMA_XLL_EXPORT cell* xlAddInManagerInfo12(const cell* action)
+XSIGMA_XLL_NAME(xlAddInManagerInfo12, 4)
+XSIGMA_XLL_EXPORT cell* XSIGMA_XLL_CALL xlAddInManagerInfo12(const cell* action)
 {
     return xsigma_xll::finish("xlAddInManagerInfo12",
         [action]
@@ -669,7 +674,8 @@ XSIGMA_XLL_EXPORT cell* xlAddInManagerInfo12(const cell* action)
         });
 }
 
-XSIGMA_XLL_EXPORT cell* xsigma_xll_last_error()
+XSIGMA_XLL_NAME(xsigma_xll_last_error, 0)
+XSIGMA_XLL_EXPORT cell* XSIGMA_XLL_CALL xsigma_xll_last_error()
 {
     std::string text;
     {
@@ -679,7 +685,8 @@ XSIGMA_XLL_EXPORT cell* xsigma_xll_last_error()
     return xsigma_xll::finish("LASTERROR", [&text] { return xsigma_xll::put(text); });
 }
 
-XSIGMA_XLL_EXPORT cell* xsigma_xll_handles()
+XSIGMA_XLL_NAME(xsigma_xll_handles, 0)
+XSIGMA_XLL_EXPORT cell* XSIGMA_XLL_CALL xsigma_xll_handles()
 {
     return xsigma_xll::finish("HANDLES",
         []

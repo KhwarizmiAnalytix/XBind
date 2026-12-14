@@ -12,16 +12,29 @@
 
 #include "xsigma_capi_runtime.h"
 
+// Excel calls an add-in, and is called back, with the __stdcall convention. Only 32-bit x86
+// tells it apart: there the compiler also decorates the name (_name@bytes), and Excel looks
+// a function up by its plain name, so XSIGMA_XLL_NAME exports it under that one.
 #if defined(_WIN32)
-#define XSIGMA_XLL_EXPORT extern "C" __declspec(dllexport)
+#define XSIGMA_XLL_CALL __stdcall
 #else  // other systems only build the add-in to test it
+#define XSIGMA_XLL_CALL
+#endif
+
+#if defined(_WIN32) && defined(_M_IX86)
+#define XSIGMA_XLL_EXPORT extern "C"
+#define XSIGMA_XLL_NAME(name, bytes)                                                               \
+    __pragma(comment(linker, "/EXPORT:" #name "=_" #name "@" #bytes))
+#elif defined(_WIN32)
+#define XSIGMA_XLL_EXPORT extern "C" __declspec(dllexport)
+#define XSIGMA_XLL_NAME(name, bytes)
+#else
 #define XSIGMA_XLL_EXPORT extern "C" __attribute__((visibility("default")))
+#define XSIGMA_XLL_NAME(name, bytes)
 #endif
 
 namespace xsigma_xll
 {
-static_assert(sizeof(void*) == 8, "only 64-bit Excel is supported");
-
 //---------------------------------------------------------------------- Excel's C interface
 // The binary layout of XLOPER12 and the numbers below are Excel's documented C API. They are
 // written out here so that building an add-in does not need the Excel SDK.
@@ -51,7 +64,7 @@ struct cell
         struct
         {
             const void* areas;
-            uint64_t    sheet;
+            uintptr_t   sheet;
         } there;  // a range on any sheet
         struct
         {
@@ -94,7 +107,8 @@ enum : int
     REGISTER   = 149
 };
 
-using excel_function = int (*)(int function, int count, cell** arguments, cell* result);
+using excel_function = int(XSIGMA_XLL_CALL*)(
+    int function, int count, cell** arguments, cell* result);
 
 // Calls Excel; throws if it refuses. Defined in xsigma_xll.cpp, like everything not a template.
 void call_excel(int function, cell* result, std::initializer_list<cell*> arguments);

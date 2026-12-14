@@ -154,7 +154,8 @@ struct convert<demo::tenor>
 }  // namespace xsigma_xll
 
 // DEMO.SHAPE.AREA
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_0(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_0, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_0(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.SHAPE.AREA", [&]() -> xsigma_xll::table
     {
@@ -164,7 +165,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_0(const xsigma_xll::cell* object)
 }
 
 // DEMO.SHAPE.NAME
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_1(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_1, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_1(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.SHAPE.NAME", [&]() -> xsigma_xll::table
     {
@@ -174,7 +176,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_1(const xsigma_xll::cell* object)
 }
 
 // DEMO.SHAPE.SIDES
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_2(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_2, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_2(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.SHAPE.SIDES", [&]() -> xsigma_xll::table
     {
@@ -184,7 +187,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_2(const xsigma_xll::cell* object)
 }
 
 // DEMO.SHAPE.SCALED_AREA
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_3(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_3, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_3(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.SHAPE.SCALED_AREA", [&]() -> xsigma_xll::table
     {
@@ -204,7 +208,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_3(const xsigma_xll::cell* object, c
 }
 
 // DEMO.SHAPE.COLOR
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_4(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_4, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_4(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.SHAPE.COLOR", [&]() -> xsigma_xll::table
     {
@@ -214,7 +219,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_4(const xsigma_xll::cell* object)
 }
 
 // DEMO.CIRCLE.NEW
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_5(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_5, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_5(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.CIRCLE.NEW", [&]() -> xsigma_xll::table
     {
@@ -240,7 +246,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_5(const xsigma_xll::cell* a0, const
 }
 
 // DEMO.CIRCLE.FROM_STRING
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_6(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_6, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_6(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.CIRCLE.FROM_STRING", [&]() -> xsigma_xll::table
     {
@@ -259,7 +266,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_6(const xsigma_xll::cell* a0, const
 }
 
 // DEMO.CIRCLE.AREA
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_7(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_7, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_7(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.CIRCLE.AREA", [&]() -> xsigma_xll::table
     {
@@ -269,7 +277,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_7(const xsigma_xll::cell* object)
 }
 
 // DEMO.CIRCLE.NAME
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_8(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_8, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_8(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.CIRCLE.NAME", [&]() -> xsigma_xll::table
     {
@@ -279,7 +288,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_8(const xsigma_xll::cell* object)
 }
 
 // DEMO.CIRCLE.RADIUS
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_9(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_9, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_9(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.CIRCLE.RADIUS", [&]() -> xsigma_xll::table
     {
@@ -289,7 +299,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_9(const xsigma_xll::cell* object)
 }
 
 // DEMO.CIRCLE.EQUAL_TO
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_10(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_10, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_10(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.CIRCLE.EQUAL_TO", [&]() -> xsigma_xll::table
     {
@@ -299,7 +310,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_10(const xsigma_xll::cell* object, 
 }
 
 // DEMO.HOLIDAY_SOURCE.IS_HOLIDAY
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_11(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_11, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_11(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.HOLIDAY_SOURCE.IS_HOLIDAY", [&]() -> xsigma_xll::table
     {
@@ -309,7 +321,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_11(const xsigma_xll::cell* object, 
 }
 
 // DEMO.WEEKEND_RULE.IS_WEEKEND
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_12(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_12, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_12(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.WEEKEND_RULE.IS_WEEKEND", [&]() -> xsigma_xll::table
     {
@@ -319,7 +332,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_12(const xsigma_xll::cell* object, 
 }
 
 // DEMO.EXCHANGE_CALENDAR.NEW
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_13()
+XSIGMA_XLL_NAME(demo_xll_13, 0)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_13()
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.NEW", [&]() -> xsigma_xll::table
     {
@@ -329,7 +343,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_13()
 }
 
 // DEMO.EXCHANGE_CALENDAR.IS_HOLIDAY
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_14(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_14, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_14(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.IS_HOLIDAY", [&]() -> xsigma_xll::table
     {
@@ -339,7 +354,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_14(const xsigma_xll::cell* object, 
 }
 
 // DEMO.EXCHANGE_CALENDAR.IS_WEEKEND
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_15(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_15, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_15(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.IS_WEEKEND", [&]() -> xsigma_xll::table
     {
@@ -349,7 +365,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_15(const xsigma_xll::cell* object, 
 }
 
 // DEMO.EXCHANGE_CALENDAR.IS_BUSINESS_DAY
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_16(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_16, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_16(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.IS_BUSINESS_DAY", [&]() -> xsigma_xll::table
     {
@@ -359,7 +376,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_16(const xsigma_xll::cell* object, 
 }
 
 // DEMO.EXCHANGE_CALENDAR.LABEL
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_17(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_17, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_17(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.LABEL", [&]() -> xsigma_xll::table
     {
@@ -369,7 +387,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_17(const xsigma_xll::cell* object)
 }
 
 // DEMO.POINT.NEW
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_18(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_18, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_18(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.POINT.NEW", [&]() -> xsigma_xll::table
     {
@@ -390,7 +409,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_18(const xsigma_xll::cell* a0, cons
 }
 
 // DEMO.POINT.ADD
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_19(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_19, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_19(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.POINT.ADD", [&]() -> xsigma_xll::table
     {
@@ -400,7 +420,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_19(const xsigma_xll::cell* object, 
 }
 
 // DEMO.POINT.NEGATE
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_20(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_20, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_20(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.POINT.NEGATE", [&]() -> xsigma_xll::table
     {
@@ -410,7 +431,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_20(const xsigma_xll::cell* object)
 }
 
 // DEMO.POINT.EQUAL_TO
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_21(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_21, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_21(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.POINT.EQUAL_TO", [&]() -> xsigma_xll::table
     {
@@ -420,7 +442,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_21(const xsigma_xll::cell* object, 
 }
 
 // DEMO.POINT.TO_STRING
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_22(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_22, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_22(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.POINT.TO_STRING", [&]() -> xsigma_xll::table
     {
@@ -430,7 +453,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_22(const xsigma_xll::cell* object)
 }
 
 // DEMO.POINT.NORM
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_23(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_23, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_23(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.POINT.NORM", [&]() -> xsigma_xll::table
     {
@@ -440,7 +464,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_23(const xsigma_xll::cell* object)
 }
 
 // DEMO.POINT.NORMP
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_24(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_24, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_24(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.POINT.NORMP", [&]() -> xsigma_xll::table
     {
@@ -450,7 +475,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_24(const xsigma_xll::cell* object, 
 }
 
 // DEMO.POINT.ORIGIN
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_25()
+XSIGMA_XLL_NAME(demo_xll_25, 0)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_25()
 {
     return xsigma_xll::finish("DEMO.POINT.ORIGIN", [&]() -> xsigma_xll::table
     {
@@ -459,7 +485,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_25()
 }
 
 // DEMO.POINT.X
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_26(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_26, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_26(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.POINT.X", [&]() -> xsigma_xll::table
     {
@@ -469,7 +496,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_26(const xsigma_xll::cell* object)
 }
 
 // DEMO.POINT.Y
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_27(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_27, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_27(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.POINT.Y", [&]() -> xsigma_xll::table
     {
@@ -479,7 +507,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_27(const xsigma_xll::cell* object)
 }
 
 // DEMO.POINT.MAKE
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_28(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1, const xsigma_xll::cell* a2, const xsigma_xll::cell* a3)
+XSIGMA_XLL_NAME(demo_xll_28, 16)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_28(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1, const xsigma_xll::cell* a2, const xsigma_xll::cell* a3)
 {
     return xsigma_xll::finish("DEMO.POINT.MAKE", [&]() -> xsigma_xll::table
     {
@@ -492,7 +521,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_28(const xsigma_xll::cell* a0, cons
 }
 
 // DEMO.SHAPE_REGISTRY.REGISTER_SHAPE
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_29(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_29, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_29(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.REGISTER_SHAPE", [&]() -> xsigma_xll::table
     {
@@ -502,7 +532,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_29(const xsigma_xll::cell* a0, cons
 }
 
 // DEMO.SHAPE_REGISTRY.UNREGISTER_SHAPE
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_30(const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_30, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_30(const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.UNREGISTER_SHAPE", [&]() -> xsigma_xll::table
     {
@@ -512,7 +543,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_30(const xsigma_xll::cell* a0)
 }
 
 // DEMO.SHAPE_REGISTRY.IS_REGISTERED
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_31(const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_31, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_31(const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.IS_REGISTERED", [&]() -> xsigma_xll::table
     {
@@ -521,7 +553,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_31(const xsigma_xll::cell* a0)
 }
 
 // DEMO.SHAPE_REGISTRY.FROM_STRING
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_32(const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_32, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_32(const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.FROM_STRING", [&]() -> xsigma_xll::table
     {
@@ -530,7 +563,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_32(const xsigma_xll::cell* a0)
 }
 
 // DEMO.SHAPE_REGISTRY.NAMES
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_33()
+XSIGMA_XLL_NAME(demo_xll_33, 0)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_33()
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.NAMES", [&]() -> xsigma_xll::table
     {
@@ -539,7 +573,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_33()
 }
 
 // DEMO.SHAPE_REGISTRY.TOTAL_AREA
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_34()
+XSIGMA_XLL_NAME(demo_xll_34, 0)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_34()
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.TOTAL_AREA", [&]() -> xsigma_xll::table
     {
@@ -548,7 +583,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_34()
 }
 
 // DEMO.SHAPE_REGISTRY.TOTAL_AREA_PARALLEL
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_35(const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_35, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_35(const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.SHAPE_REGISTRY.TOTAL_AREA_PARALLEL", [&]() -> xsigma_xll::table
     {
@@ -557,7 +593,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_35(const xsigma_xll::cell* a0)
 }
 
 // DEMO.VECTOR_D.NEW
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_36(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_36, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_36(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.NEW", [&]() -> xsigma_xll::table
     {
@@ -583,7 +620,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_36(const xsigma_xll::cell* a0, cons
 }
 
 // DEMO.VECTOR_D.SIZE
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_37(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_37, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_37(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.SIZE", [&]() -> xsigma_xll::table
     {
@@ -593,7 +631,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_37(const xsigma_xll::cell* object)
 }
 
 // DEMO.VECTOR_D.GET
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_38(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_38, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_38(const xsigma_xll::cell* object, const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.GET", [&]() -> xsigma_xll::table
     {
@@ -603,7 +642,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_38(const xsigma_xll::cell* object, 
 }
 
 // DEMO.VECTOR_D.SUM
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_39(const xsigma_xll::cell* object)
+XSIGMA_XLL_NAME(demo_xll_39, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_39(const xsigma_xll::cell* object)
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.SUM", [&]() -> xsigma_xll::table
     {
@@ -613,7 +653,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_39(const xsigma_xll::cell* object)
 }
 
 // DEMO.CHECK_HOLIDAY
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_40(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_40, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_40(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.CHECK_HOLIDAY", [&]() -> xsigma_xll::table
     {
@@ -622,7 +663,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_40(const xsigma_xll::cell* a0, cons
 }
 
 // DEMO.DOUBLE_TENOR
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_41(const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_41, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_41(const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.DOUBLE_TENOR", [&]() -> xsigma_xll::table
     {
@@ -631,7 +673,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_41(const xsigma_xll::cell* a0)
 }
 
 // DEMO.NEXT_WEEKDAY
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_42(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
+XSIGMA_XLL_NAME(demo_xll_42, 8)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_42(const xsigma_xll::cell* a0, const xsigma_xll::cell* a1)
 {
     return xsigma_xll::finish("DEMO.NEXT_WEEKDAY", [&]() -> xsigma_xll::table
     {
@@ -650,7 +693,8 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_42(const xsigma_xll::cell* a0, cons
 }
 
 // DEMO.TOTAL_AREA
-XSIGMA_XLL_EXPORT xsigma_xll::cell* demo_xll_43(const xsigma_xll::cell* a0)
+XSIGMA_XLL_NAME(demo_xll_43, 4)
+XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_43(const xsigma_xll::cell* a0)
 {
     return xsigma_xll::finish("DEMO.TOTAL_AREA", [&]() -> xsigma_xll::table
     {

@@ -234,7 +234,8 @@ class _Writer:
             body.append("}")
         out = [
             f"// {fn.name}",
-            f"XSIGMA_XLL_EXPORT {_XL}::cell* {symbol}({params})",
+            f"XSIGMA_XLL_NAME({symbol}, {4 * (has_self + len(cells))})",  # x86 bytes
+            f"XSIGMA_XLL_EXPORT {_XL}::cell* XSIGMA_XLL_CALL {symbol}({params})",
             "{",
             f"    return {_XL}::finish({_quote(fn.name)}, [&]() -> {_XL}::table",
             "    {",

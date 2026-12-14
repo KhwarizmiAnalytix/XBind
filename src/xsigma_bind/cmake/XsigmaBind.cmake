@@ -403,6 +403,16 @@ function(xsigma_add_bindings target)
     set(_std 20)
   endif()
 
+  # The parse must see the sizes of the build (size_t, _WIN64), not those of
+  # libclang, which is usually 64-bit.
+  set(_target_args "")
+  if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(_target_args "--flags-file=${XSB_OUTPUT_DIR}/flags-x86.rsp")
+    file(WRITE "${XSB_OUTPUT_DIR}/flags-x86.rsp"
+         "--target=i686-pc-windows-msvc\n"
+    )
+  endif()
+
   set(_api_json "${XSB_OUTPUT_DIR}/api.json")
   string(REPLACE ";" "," _langs_csv "${XSB_LANGUAGES}")
   add_custom_command(
@@ -413,7 +423,7 @@ function(xsigma_add_bindings target)
       ${_xsb} parse "--module=${XSB_MODULE}" "--prefix=${XSB_PREFIX}"
       "--namespace=${XSB_NAMESPACE}" "--package=${XSB_PACKAGE}"
       "--excel-prefix=${XSB_EXCEL_PREFIX}" "--version=${XSB_VERSION}"
-      ${_include_args} ${_header_args} "--flags-file=${_flags}"
+      ${_include_args} ${_header_args} "--flags-file=${_flags}" ${_target_args}
       "--std=c++${_std}" ${_import_args} ${_library_args}
       "--languages=${_langs_csv}" "--out=${_api_json}"
     DEPENDS ${_headers} ${_generator_sources} ${_imports} "${_flags}"
@@ -660,10 +670,11 @@ endmacro()
 # Excel: the add-in ${_excel_dir}/<module>.xll. Other systems than Windows can
 # build and test it, but only Excel for Windows loads it.
 macro(_xsigma_bind_excel target)
-  if(WIN32 AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT MSVC)
     message(
       FATAL_ERROR
-        "xsigma_add_bindings(${target}): Excel add-ins are 64-bit only"
+        "xsigma_add_bindings(${target}): a 32-bit Excel add-in needs MSVC or "
+        "clang-cl"
     )
   endif()
   set(_excel_out "${XSB_OUTPUT_DIR}/xl")
@@ -698,7 +709,14 @@ macro(_xsigma_bind_excel target)
           "a build for excel alone with BUILD_SHARED_LIBS=OFF"
       )
     endif()
-    install(TARGETS ${target}_excel LIBRARY DESTINATION excel COMPONENT excel)
+    # The 32-bit add-in has the same name: installed beside the 64-bit one.
+    set(_excel_install excel)
+    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+      set(_excel_install excel/x86)
+    endif()
+    install(TARGETS ${target}_excel LIBRARY DESTINATION ${_excel_install}
+                                            COMPONENT excel
+    )
   endif()
 endmacro()
 
@@ -831,9 +849,8 @@ function(xsigma_add_python_interpreter name)
     # is still found from the program name.
     execute_process(
       COMMAND "${Python3_EXECUTABLE}" -c "import sys; print(sys.base_prefix)"
-      OUTPUT_VARIABLE _base_prefix
-      OUTPUT_STRIP_TRAILING_WHITESPACE
-      COMMAND_ERROR_IS_FATAL ANY
+      OUTPUT_VARIABLE _base_prefix OUTPUT_STRIP_TRAILING_WHITESPACE
+                                   COMMAND_ERROR_IS_FATAL ANY
     )
     set(_home
         "static const wchar_t* const xsb_home = LR\"xsb(${_base_prefix})xsb\";\n"
@@ -864,9 +881,9 @@ ${_home}"
   endforeach()
   if(WIN32)
     # The C runtime of python3xx.dll in every configuration: with the debug one
-    # here, that runtime does not know it is in a console program, so redirecting
-    # stdin, stdout or stderr leaves the Win32 handles behind and subprocess
-    # fails with "invalid handle".
+    # here, that runtime does not know it is in a console program, so
+    # redirecting stdin, stdout or stderr leaves the Win32 handles behind and
+    # subprocess fails with "invalid handle".
     set_target_properties(
       ${name} PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL
     )

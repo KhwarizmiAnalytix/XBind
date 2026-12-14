@@ -70,7 +70,9 @@ class _Value(ct.Union):
 
 XlOper._fields_ = [("value", _Value), ("type", ct.c_uint32)]
 assert ct.sizeof(XlOper) == 32
-CALLBACK = ct.CFUNCTYPE(
+# Excel uses __stdcall, which only 32-bit x86 tells apart from the C convention.
+LIBRARY = getattr(ct, "WinDLL", ct.CDLL)
+CALLBACK = getattr(ct, "WINFUNCTYPE", ct.CFUNCTYPE)(
     ct.c_int, ct.c_int, ct.c_int, ct.POINTER(ct.POINTER(XlOper)), ct.POINTER(XlOper)
 )
 
@@ -86,7 +88,7 @@ def new_session(path: str) -> Iterator[Excel]:
 
 class Excel:
     def __init__(self, path: str) -> None:
-        self.lib = ct.CDLL(path)
+        self.lib = LIBRARY(path)
         self.keep: list[Any] = []
         self.functions: dict[str, dict[str, Any]] = {}
         self.cell: tuple[int, int] | None = (0, 0)

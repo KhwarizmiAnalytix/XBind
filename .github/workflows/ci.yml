@@ -59,3 +59,39 @@ jobs:
         env:
           XSIGMA_BIND_NO_SKIP: "1"  # a missing tool is a failure, not a skipped test
         run: python -m pytest -rs
+
+  # Excel add-ins for both widths of Excel. The `test` job also checks what the 64-bit ones
+  # compute; here a C++ host stands in for Excel and checks that they load and register.
+  excel:
+    name: Excel add-in / ${{ matrix.arch }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            toolset: amd64
+          - arch: x86
+            toolset: amd64_x86
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.toolset }}
+      - name: Ninja
+        run: choco install ninja -y
+      - name: Install
+        run: python -m pip install -e .
+      - name: Configure
+        run: >-
+          cmake -S tests/e2e/excel_only -B build-excel -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=cl -DPython3_EXECUTABLE="$env:pythonLocation\python.exe"
+          -DXsigmaBind_DIR="$(xsigma-bind cmake-dir)"
+      - name: Build
+        run: cmake --build build-excel
+      - name: Test
+        run: ctest --test-dir build-excel --output-on-failure

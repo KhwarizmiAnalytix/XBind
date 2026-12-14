@@ -95,7 +95,24 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
   calculate the cells that use it again.
 - Dates follow the 1900 date system. A date with a time of day is refused.
 - Each add-in has its own objects: one made by one add-in cannot be used by another.
-- 64-bit Excel for Windows only. Many companies block add-ins that are not signed.
+- Excel for Windows only, 64-bit or 32-bit. Many companies block add-ins that are not signed.
+
+### 32-bit and 64-bit add-ins
+
+An add-in loads only in the Excel of its own width (File > Account > About Excel). One build
+tree makes one of them, so build twice. With Ninja and `clang-cl`, each in the matching Visual
+Studio prompt (`vcvarsall.bat x64`, then `vcvarsall.bat x64_x86` for 32-bit):
+
+```
+cmake -S . -B build-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl
+cmake -S . -B build-x86 -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang-cl ^
+      -DCMAKE_CXX_COMPILER_TARGET=i686-pc-windows-msvc
+```
+
+The libraries must be static (`-DBUILD_SHARED_LIBS=OFF`), and a 32-bit build takes
+`LANGUAGES excel` alone: the Python module would need a 32-bit Python. A 32-bit add-in needs
+MSVC or `clang-cl`. With `INSTALL`, `cmake --install` puts the 64-bit add-in in `excel/` and
+the 32-bit one, which has the same name, in `excel/x86/`.
 
 ## C
 
