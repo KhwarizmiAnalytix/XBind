@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 #include "xsigma_xll.h"
 
+#include "xsigma_log_window.h"
+
 #include <cctype>
 #include <chrono>
 #include <deque>
@@ -36,8 +38,11 @@ std::string& last_error()
 }
 void set_last_error(const std::string& text)
 {
-    const std::lock_guard<std::mutex> lock(error_guard());
-    last_error() = text;
+    {
+        const std::lock_guard<std::mutex> lock(error_guard());
+        last_error() = text;
+    }
+    write_log(true, text);
 }
 
 //---------------------------------------------------------------------- text
@@ -616,6 +621,7 @@ XSIGMA_XLL_EXPORT int XSIGMA_XLL_CALL xlAutoOpen()
 {
     try
     {
+        xsigma_xll::open_log(xsigma_xll::addin_title());  // first: registration can fail
         cell addin{};
         xsigma_xll::call_excel(xsigma_xll::ADDIN_NAME, &addin, {});
         for (const auto& f : xsigma_xll::functions())
@@ -639,8 +645,18 @@ XSIGMA_XLL_EXPORT int XSIGMA_XLL_CALL xlAutoOpen()
                             true,
                             {}},
             &addin);
+        static const std::string log = prefix + ".SHOWLOG";
+        xsigma_xll::add({"xsigma_xll_show_log",
+                            log.c_str(),
+                            "Shows the log window again after it was closed.",
+                            false,
+                            false,
+                            {}},
+            &addin);
         cell* a = &addin;
         xsigma_xll::entry_point()(xsigma_xll::FREE, 1, &a, nullptr);
+        xsigma_xll::write_log(
+            false, std::to_string(xsigma_xll::functions().size()) + " functions loaded");
         return 1;
     }
     catch (...)
@@ -683,6 +699,17 @@ XSIGMA_XLL_EXPORT cell* XSIGMA_XLL_CALL xsigma_xll_last_error()
         text = xsigma_xll::last_error();
     }
     return xsigma_xll::finish("LASTERROR", [&text] { return xsigma_xll::put(text); });
+}
+
+XSIGMA_XLL_NAME(xsigma_xll_show_log, 0)
+XSIGMA_XLL_EXPORT cell* XSIGMA_XLL_CALL xsigma_xll_show_log()
+{
+    return xsigma_xll::finish("SHOWLOG",
+        []
+        {
+            xsigma_xll::show_log();
+            return xsigma_xll::put(true);
+        });
 }
 
 XSIGMA_XLL_NAME(xsigma_xll_handles, 0)

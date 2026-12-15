@@ -11,6 +11,7 @@ Output layout (relative to the output directory)::
 
     cpp/<module>_xll.cpp        one exported function per Excel function, and their table
     cpp/xsigma_xll.{h,cpp}      fixed support code
+    cpp/xsigma_log_window.{h,cpp}
     cpp/xsigma_capi{,_runtime}.h
 """
 
@@ -351,6 +352,8 @@ class ExcelBackend:
     _FIXED: ClassVar[dict[str, Path]] = {
         "cpp/xsigma_xll.cpp": RUNTIME / "xsigma_xll.cpp",
         "cpp/xsigma_xll.h": RUNTIME / "xsigma_xll.h",
+        "cpp/xsigma_log_window.cpp": RUNTIME / "xsigma_log_window.cpp",
+        "cpp/xsigma_log_window.h": RUNTIME / "xsigma_log_window.h",
         "cpp/xsigma_capi_runtime.h": CAPI_RUNTIME / "xsigma_capi_runtime.h",
         "cpp/xsigma_capi.h": CAPI_RUNTIME / "xsigma_capi.h",
     }

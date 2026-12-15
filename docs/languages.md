@@ -82,6 +82,9 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
   inherited methods are under the name of the base class.
 - `.NEW` calls a constructor. `.MAKE` builds a class that has public fields: give the name of a
   field, its value, the next name, and so on, in any order. The others keep their default.
+- Loading an add-in opens a log window, one for each Excel. It shows, as they happen, what
+  every add-in loaded, the reason of every `#VALUE!` and, for a library built with Logging,
+  everything it logs. Closing it only hides it: `=<PREFIX>.SHOWLOG()` shows it again.
 - After a `#VALUE!`, `=<PREFIX>.LASTERROR()` gives the reason. An error value in an argument is
   passed on.
 - An object belongs to the cell that made it and is replaced when that cell is calculated
