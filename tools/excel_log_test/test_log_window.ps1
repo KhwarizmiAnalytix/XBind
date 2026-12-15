@@ -1,4 +1,4 @@
-﻿# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 <#
 .SYNOPSIS
@@ -329,7 +329,18 @@ catch {
     Check 'test ran to the end' $false $_.Exception.Message
 }
 finally {
-    Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue  # only the one started here
+    # Close Excel the way a user does (WM_CLOSE to its main window): a killed Excel makes Office
+    # switch off the add-ins that were loading, such as the XSigma ribbon tab.
+    foreach ($h in [XsigmaLogTest.W]::TopLevel()) {
+        if ([XsigmaLogTest.W]::Class($h) -eq 'XLMAIN' -and [XsigmaLogTest.W]::Pid($h) -eq $proc.Id) {
+            [void][XsigmaLogTest.W]::PostMessageW($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)  # WM_CLOSE
+        }
+    }
+    for ($i = 0; $i -lt 30 -and -not $proc.HasExited; $i++) { Start-Sleep -Milliseconds 500 }
+    if (-not $proc.HasExited) {  # a dialog is holding it open
+        'Excel did not close by itself; stopping it.'
+        Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue  # only the one started here
+    }
     Start-Sleep 2
 }
 

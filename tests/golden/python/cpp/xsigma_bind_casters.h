@@ -16,6 +16,7 @@
 #include <datetime.h>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include "demo/date.h"
 
 namespace pybind11
@@ -70,6 +71,15 @@ public:
         if (!PyDateTimeAPI) { PyDateTime_IMPORT; }
         if (!PyDateTimeAPI) { return handle(); }
         const int v = static_cast<int>(src.year()) * 10000 + static_cast<int>(src.month()) * 100 + static_cast<int>(src.day());
+        // datetime.date holds years 1 to 9999; say so, rather than let Python's
+        // own error become a TypeError about the return type.
+        if (v < 10000 || v >= 100000000)
+        {
+            PyErr_Format(PyExc_OverflowError, "%d-%02d-%02d is outside the range of "
+                "datetime.date (years 1 to 9999)", v / 10000, std::abs(v / 100 % 100),
+                std::abs(v % 100));
+            throw error_already_set();
+        }
         return PyDate_FromDate(v / 10000, v / 100 % 100, v % 100);
     }
 };

@@ -20,6 +20,7 @@ evaluated once every type they mention is registered.
 
 from __future__ import annotations
 
+import json
 import keyword
 import warnings
 from collections import Counter
@@ -160,7 +161,7 @@ _CASTERS = {
     "date": _Caster(
         type_hint="datetime.date",
         argument_hint="datetime.date | float",
-        includes=("<datetime.h>", "<chrono>", "<cmath>"),
+        includes=("<datetime.h>", "<chrono>", "<cmath>", "<cstdlib>"),
         load=(
             "if (!PyDateTimeAPI) { PyDateTime_IMPORT; }\n"
             "// A number is an Excel date, with the rules of the Excel backend: 1 is 1900-01-01,\n"
@@ -185,6 +186,15 @@ _CASTERS = {
             "if (!PyDateTimeAPI) { PyDateTime_IMPORT; }\n"
             "if (!PyDateTimeAPI) { return handle(); }\n"
             "const int v = {wire};\n"
+            "// datetime.date holds years 1 to 9999; say so, rather than let Python's\n"
+            "// own error become a TypeError about the return type.\n"
+            "if (v < 10000 || v >= 100000000)\n"
+            "{\n"
+            '    PyErr_Format(PyExc_OverflowError, "%d-%02d-%02d is outside the range of "\n'
+            '        "datetime.date (years 1 to 9999)", v / 10000, std::abs(v / 100 % 100),\n'
+            "        std::abs(v % 100));\n"
+            "    throw error_already_set();\n"
+            "}\n"
             "return PyDate_FromDate(v / 10000, v / 100 % 100, v % 100);"
         ),
     ),
@@ -665,6 +675,13 @@ class _Generator:
                         _cstr(docstring(ctor.doc)),
                     ]
                     out.append(f"cls.def({', '.join(parts)});")
+        if cls.abstract and cls.extensible and view.trampoline:
+            # Lets the package tell a script's own subclass (or an object that a factory made)
+            # from a direct instance of this abstract class.
+            out.append(
+                f'cls.def("_xsb_is_trampoline", [](const {q}& self) '
+                f"{{ return dynamic_cast<const {view.trampoline}*>(&self) != nullptr; }});"
+            )
         out += self.from_string_constructor(cls)
         methods = [
             m for m in cls.methods if not m.override_only and _for_python(m.only)
@@ -854,8 +871,153 @@ class _Generator:
                             "register": r.register.name,
                             "unregister": r.unregister.name,
                             "key": _pyarg(r.register.params[0].name),
+                            "forget_key": _pyarg(r.unregister.params[0].name),
                         }
                     )
+        return out
+
+    def abstract_classes(self) -> list[str]:
+        """Python names of classes that scripts may subclass but not instantiate directly:
+        C++ would construct their pure virtual trampoline, and every call would fail much
+        later. A factory (``from_string``) that returns a concrete object is still fine."""
+        return [
+            self.py_names[c.qualname]
+            for c in self.module.classes
+            if c.kind == "handle"
+            and _for_python(c.only)
+            and c.abstract
+            and c.extensible
+            and self.scope_of(c.qualname) == "m"
+        ]
+
+    def pickles(self) -> list[dict[str, Any]]:
+        """How each class is pickled, so that objects can cross processes (multiprocessing,
+        Dask, Spark) and be copied. The first rule that fits wins:
+
+        * ``args``: a public constructor whose parameters are all readable under the same
+          names (properties or fields). The object is rebuilt by calling it.
+        * ``text``: ``to_string()`` and a static ``from_string(text)`` that makes the class.
+        * ``fields``: a plain struct (default constructor only) with writable fields.
+        * ``script``: an extensible class that has none of the above. Only a script's own
+          subclass is pickled (its class called without arguments, then its attributes
+          restored); an object C++ made raises ``pickle.PicklingError``.
+
+        A ``text`` class falls back to the same subclass rule when an object has no text.
+        Anything else stays unpicklable, with pickle's own error."""
+        out = []
+        for cls in self.module.classes:
+            if (
+                cls.kind != "handle"
+                or not _for_python(cls.only)
+                or self.scope_of(cls.qualname) != "m"
+            ):
+                continue
+            q = cls.qualname
+            methods = [
+                m for m in cls.methods if not m.override_only and _for_python(m.only)
+            ]
+            fields = [f for f in cls.fields if _for_python(f.only) and not f.static]
+            readable = {m.exposed_name for m in methods if _is_getter(m)} | {
+                naming.strip_member_suffix(f.exposed_name) for f in fields
+            }
+            entry: dict[str, Any] | None = None
+            best: list[str] = []
+            if not cls.abstract:
+                for ctor in cls.constructors:
+                    names = [_pyarg(p.name) for p in ctor.params]
+                    if (
+                        _for_python(ctor.only)
+                        and ctor.access == "public"
+                        and names
+                        and all(n and n in readable for n in names)
+                        and len(names) > len(best)
+                    ):
+                        best = names
+            if best:
+                entry = {"kind": "args", "names": json.dumps(best)}
+            elif any(
+                m.name == "to_string"
+                and m.kind == "method"
+                and not m.params
+                and m.returns.category in ("string", "string_view")
+                for m in methods
+            ) and any(
+                m.name == "from_string"
+                and m.kind == "static"
+                and len(m.params) >= 1
+                and m.params[0].type.category in ("string", "string_view")
+                and (
+                    (m.returns.category == "shared_ptr" and m.returns.args[0].name == q)
+                    or (m.returns.category == "record" and m.returns.name == q)
+                )
+                for m in methods
+            ):
+                entry = {"kind": "text"}
+            elif (
+                not cls.abstract
+                and fields
+                and all(not f.readonly for f in fields)
+                and not any(c.params for c in cls.constructors)
+                and (cls.default_constructible or cls.constructors)
+            ):
+                entry = {
+                    "kind": "fields",
+                    "names": json.dumps(
+                        [naming.strip_member_suffix(f.exposed_name) for f in fields]
+                    ),
+                }
+            if entry is None and cls.extensible:
+                entry = {"kind": "script"}
+            if entry is not None:
+                out.append({"cls": self.py_names[q], **entry})
+        return out
+
+    def live_lists(self) -> list[dict[str, Any]]:
+        """Writable properties that hold a ``std::vector``: Python gets a copy, so
+        ``obj.items.append(x)`` would change nothing. The package returns a list that
+        writes itself back instead."""
+        return self.list_properties(writable=True)
+
+    def frozen_lists(self) -> list[dict[str, Any]]:
+        """Read-only properties that hold a ``std::vector``. There is nothing to write a
+        change back to, so the package returns a list that refuses to change: a silent no-op
+        (``obj.items.append(x)`` that keeps nothing) would hide the mistake."""
+        return self.list_properties(writable=False)
+
+    def list_properties(self, writable: bool) -> list[dict[str, Any]]:
+        out = []
+        for cls in self.module.classes:
+            if (
+                cls.kind != "handle"
+                or not _for_python(cls.only)
+                or self.scope_of(cls.qualname) != "m"
+            ):
+                continue
+            names = {
+                naming.strip_member_suffix(f.exposed_name)
+                for f in cls.fields
+                if _for_python(f.only)
+                and not f.static
+                and f.readonly != writable
+                and f.type.category == "vector"
+            }
+            methods = [
+                m for m in cls.methods if not m.override_only and _for_python(m.only)
+            ]
+            setters = {
+                m.name
+                for m in methods
+                if m.name.startswith("set_") and len(m.params) == 1
+            }
+            names |= {
+                m.exposed_name
+                for m in methods
+                if _is_getter(m)
+                and ("set_" + m.name in setters) == writable
+                and m.returns.category == "vector"
+            }
+            if names:
+                out.append({"cls": self.py_names[cls.qualname], "names": sorted(names)})
         return out
 
     def casters(self) -> tuple[list[str], list[str]]:
@@ -1047,6 +1209,10 @@ class _Generator:
                     ctx,
                     names=public,
                     registries=self.registries(),
+                    abstract_classes=self.abstract_classes(),
+                    live_lists=self.live_lists(),
+                    frozen_lists=self.frozen_lists(),
+                    pickles=self.pickles(),
                     dependencies=[package_name(m) for m in self.index.imported],
                     extensions=py_ext,
                     package=package_name(module),

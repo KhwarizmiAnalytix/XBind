@@ -85,6 +85,7 @@ void xsb_define_demo__holiday_source(py::module_& m)
 {
     auto cls = py::reinterpret_borrow<xsb_class_demo__holiday_source>(m.attr("HolidaySource"));
     cls.def(py::init_alias<>(), "");
+    cls.def("_xsb_is_trampoline", [](const demo::holiday_source& self) { return dynamic_cast<const xsb_trampoline_demo__holiday_source*>(&self) != nullptr; });
     cls.def("is_holiday", static_cast<bool (demo::holiday_source::*)(const demo::date&) const>(&demo::holiday_source::is_holiday), py::arg("d"), "");
 }
 
@@ -99,6 +100,7 @@ void xsb_define_demo__weekend_rule(py::module_& m)
 {
     auto cls = py::reinterpret_borrow<xsb_class_demo__weekend_rule>(m.attr("WeekendRule"));
     cls.def(py::init_alias<>(), "");
+    cls.def("_xsb_is_trampoline", [](const demo::weekend_rule& self) { return dynamic_cast<const xsb_trampoline_demo__weekend_rule*>(&self) != nullptr; });
     cls.def("is_weekend", static_cast<bool (demo::weekend_rule::*)(const demo::date&) const>(&demo::weekend_rule::is_weekend), py::arg("d"), "");
 }
 

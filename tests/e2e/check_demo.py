@@ -149,6 +149,47 @@ def check_script_subclass() -> None:
         raise AssertionError("expected KeyError")
 
 
+def check_package_behaviour() -> None:
+    # A registration is forgotten when it is unregistered (it used to be kept for ever) ...
+    before = len(d._REGISTERED)
+    for _ in range(5):
+        d.ShapeRegistry.register_shape("GROW", Square(1.0))
+        d.ShapeRegistry.unregister_shape("GROW")
+    assert len(d._REGISTERED) == before
+    # ... and a name registered twice is one entry.
+    d.ShapeRegistry.register_shape("TWICE", Square(1.0))
+    d.ShapeRegistry.register_shape("TWICE", Square(2.0))
+    assert len(d._REGISTERED) == before + 1
+    d.ShapeRegistry.unregister_shape("TWICE")
+    assert len(d._REGISTERED) == before
+
+    # An abstract class cannot be instantiated; a subclass can.
+    for abstract in (d.Shape, d.WeekendRule, d.HolidaySource):
+        try:
+            abstract()
+        except TypeError as exc:
+            assert "abstract" in str(exc), exc
+        else:
+            raise AssertionError(f"{abstract.__name__} was instantiated")
+    assert isinstance(Square(1.0), d.Shape)
+
+    # A date after 9999-12-31 is an OverflowError, not a TypeError about the return type.
+    try:
+        d.next_weekday(dt.date(9999, 12, 31))  # a Friday: the next weekday is in 10000
+    except OverflowError as exc:
+        assert "10000-01-03" in str(exc), exc
+    else:
+        raise AssertionError("expected OverflowError")
+
+    # Pickled by its constructor arguments.
+    import copy
+    import pickle
+
+    point = d.Point(1.5, 2.5)
+    for again in (pickle.loads(pickle.dumps(point)), copy.deepcopy(point)):
+        assert again is not point and again.as_tuple() == (1.5, 2.5)
+
+
 def check_extensions() -> None:
     assert d.Point(1, 2).as_tuple() == (1.0, 2.0)  # bindings/extensions/python/point.py
     assert d.Circle(1.5).diameter() == 3.0  # bindings/extensions/python/circle.cpp
@@ -166,6 +207,7 @@ def main() -> int:
         check_handles,
         check_inheritance,
         check_script_subclass,
+        check_package_behaviour,
         check_extensions,
     ):
         check()

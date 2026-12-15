@@ -109,6 +109,7 @@ void xsb_define_demo__shape(py::module_& m)
     auto cls = py::reinterpret_borrow<xsb_class_demo__shape>(m.attr("Shape"));
     cls.def(py::init_alias<>(), "");
     cls.def(py::init_alias<demo::color_enum>(), py::arg("c"), "");
+    cls.def("_xsb_is_trampoline", [](const demo::shape& self) { return dynamic_cast<const xsb_trampoline_demo__shape*>(&self) != nullptr; });
     cls.def_property("color", static_cast<demo::color_enum (demo::shape::*)() const>(&demo::shape::color), xsb::setter<demo::shape>(static_cast<void (demo::shape::*)(demo::color_enum)>(&demo::shape::set_color), xsb::mutates<false, 0>()), "");
     cls.def("area", static_cast<double (demo::shape::*)() const>(&demo::shape::area), R"xsbdoc(Area of the shape.)xsbdoc");
     cls.def("name", static_cast<std::string (demo::shape::*)() const>(&demo::shape::name), R"xsbdoc(Human-readable name.)xsbdoc");

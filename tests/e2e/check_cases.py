@@ -97,6 +97,15 @@ class Square(c.Fn):
         return x * x
 
 
+class NeedsArguments(c.Fn):
+    def __init__(self, n: int) -> None:
+        super().__init__()
+        self.n = n
+
+    def f(self, x: float) -> float:
+        return x * self.n
+
+
 def check_threads() -> None:  # M3
     job = c.Job(Square())
     assert job.value == 16.0
@@ -232,6 +241,84 @@ def check_exceptions() -> None:  # S1
         ("argument", ValueError),
     ):
         raises(error, kind, lambda kind=kind: c.fail(kind))  # type: ignore[misc]
+
+
+def check_package_state() -> None:
+    import copy
+    import pickle
+
+    # A list property writes itself back (a field, and a getter with a setter).
+    bag = c.Bag()
+    bag.items.append(1)
+    bag.items.extend([2, 3])
+    bag.items[0] = 10
+    assert bag.items == [10, 2, 3]
+    items = bag.items
+    items.remove(2)
+    assert bag.items == [10, 3] and items == [10, 3]
+    bag.items += [4]
+    assert bag.items == [10, 3, 4]
+    items = bag.items
+    assert items.pop() == 4 and bag.items == [10, 3]
+    bag.items.clear()
+    assert bag.items == []
+    tracks = c.Playlist()
+    tracks.tracks.append("a")
+    tracks.tracks.extend(["b", "c"])
+    assert tracks.tracks == ["a", "b", "c"]
+    raises(ValueError, "at most 3", lambda: tracks.tracks.append("d"))
+    assert tracks.tracks == ["a", "b", "c"]  # the change was refused, so it is not kept
+    assert type(pickle.loads(pickle.dumps(tracks.tracks))) is list
+
+    # A list property without a setter refuses changes: they would be kept nowhere.
+    catalog = c.Catalog()
+    assert catalog.ids == [1, 2, 3]
+    for change in (
+        lambda: catalog.ids.append(4),
+        lambda: catalog.ids.extend([4]),
+        lambda: catalog.ids.__setitem__(0, 9),
+        lambda: catalog.ids.clear(),
+        lambda: catalog.ids.sort(),
+    ):
+        raises(TypeError, "Catalog.ids is read-only", change)  # type: ignore[arg-type]
+    raises(AttributeError, "", lambda: setattr(catalog, "ids", [1]))
+    assert catalog.ids == [1, 2, 3] and sorted(catalog.ids) == [1, 2, 3]
+    assert type(pickle.loads(pickle.dumps(catalog.ids))) is list
+
+    # By fields, by constructor arguments, by text.
+    bag.items = [7, 8]
+    bag.scale = 2.5
+    again = pickle.loads(pickle.dumps(bag))
+    assert again is not bag and again.items == [7, 8] and again.scale == 2.5
+    box = c.Box(3, 4)
+    for copied in (pickle.loads(pickle.dumps(box)), copy.deepcopy(box)):
+        assert copied is not box and (copied.width, copied.height) == (3, 4)
+    label = c.Label.from_string("hello")
+    assert pickle.loads(pickle.dumps(label)).to_string() == "hello"
+    assert pickle.loads(pickle.dumps(label)).to_string() == label.to_string()
+    for protocol in range(2, pickle.HIGHEST_PROTOCOL + 1):
+        assert pickle.loads(pickle.dumps(box, protocol)).width == 3
+
+    # A script's own subclass is rebuilt from its class and attributes; an object that C++
+    # made has nothing to rebuild it from.
+    square = Square()
+    square.scale = 3
+    copied = pickle.loads(pickle.dumps(square))
+    assert type(copied) is Square and copied is not square and copied.scale == 3
+    assert copy.deepcopy(square).scale == 3
+    raises(
+        pickle.PicklingError,
+        "without arguments",
+        lambda: pickle.dumps(NeedsArguments(1)),
+    )
+
+    # Objects that are not recognised stay unpicklable, with pickle's own error.
+    try:
+        pickle.dumps(c.Curve())
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("a class without a way to rebuild it was pickled")
 
 
 if __name__ == "__main__":

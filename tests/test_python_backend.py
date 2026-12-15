@@ -73,4 +73,31 @@ def test_trampoline_and_registry(demo) -> None:  # type: ignore[no-untyped-def]
     assert 'PYBIND11_OVERRIDE_PURE_NAME(xsb_ret_0, xsb_base, "area", area, );' in shape
     assert "py::init_alias<demo::color_enum>()" in shape
     init = files["python/xsb_demo/__init__.py"]
-    assert '_track(ShapeRegistry, "register_shape", "unregister_shape", "key")' in init
+    assert (
+        '_track(ShapeRegistry, "register_shape", "unregister_shape", "key", "key")'
+        in init
+    )
+
+
+def test_package_behaviour_helpers(demo) -> None:  # type: ignore[no-untyped-def]
+    module, index, _ = demo
+    files = {
+        f.path: f.content
+        for f in PythonBackend().generate(module, index, GenerateOptions())
+    }
+    init = files["python/xsb_demo/__init__.py"]
+    # A registration is forgotten when it is unregistered, not kept for ever.
+    assert "_REGISTERED: dict[tuple[_Any, _Any], str] = {}" in init
+    assert (
+        "_REGISTERED.pop((cls, args[0] if args else kwargs[forget_key]), None)" in init
+    )
+    # Abstract classes refuse to be instantiated; the generated C++ lets the package ask.
+    assert "_refuse_instances(Shape)" in init
+    assert '"_xsb_is_trampoline"' in files["cpp/demo__shape_h.cpp"]
+    # Only the pickle helpers that a class uses are written.
+    assert '_picklable_by_args(Point, ["x", "y"])' in init
+    assert "_picklable_by_text" not in init and "_picklable_by_fields" not in init
+    # No writable list property here, so no write-through list.
+    assert "_LiveList" not in init
+    # A date after 9999 is an OverflowError rather than a TypeError about the return type.
+    assert "PyExc_OverflowError" in files["cpp/xsigma_bind_casters.h"]

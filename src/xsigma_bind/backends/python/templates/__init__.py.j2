@@ -7,6 +7,12 @@ from __future__ import annotations
 
 {% if registries %}
 import atexit as _atexit
+{% endif %}
+{% if pickles %}
+import inspect as _inspect
+import pickle as _pickle
+{% endif %}
+{% if registries or abstract_classes or live_lists or frozen_lists or pickles %}
 from typing import Any as _Any
 
 {% endif %}
@@ -28,25 +34,36 @@ __all__ = [
 {% if registries %}
 
 # Implementations registered from Python are unregistered at exit, so C++ registries
-# never call into an interpreter that has already shut down.
-_REGISTERED: list[tuple[_Any, str, _Any]] = []
+# never call into an interpreter that has already shut down. One entry per (registry,
+# name): registering a name again replaces its entry, unregistering it forgets the entry.
+_REGISTERED: dict[tuple[_Any, _Any], str] = {}
 
 
-def _track(cls: _Any, register: str, unregister: str, key: str) -> None:
+def _track(cls: _Any, register: str, unregister: str, key: str, forget_key: str) -> None:
     original = getattr(cls, register)
+    original_unregister = getattr(cls, unregister)
 
     def wrapper(*args: _Any, **kwargs: _Any) -> _Any:
         result = original(*args, **kwargs)
-        _REGISTERED.append((cls, unregister, args[0] if args else kwargs[key]))
+        entry = (cls, args[0] if args else kwargs[key])
+        _REGISTERED.pop(entry, None)  # last registered, first unregistered
+        _REGISTERED[entry] = unregister
+        return result
+
+    def forget(*args: _Any, **kwargs: _Any) -> _Any:
+        result = original_unregister(*args, **kwargs)
+        _REGISTERED.pop((cls, args[0] if args else kwargs[forget_key]), None)
         return result
 
     wrapper.__doc__ = original.__doc__
+    forget.__doc__ = original_unregister.__doc__
     setattr(cls, register, staticmethod(wrapper))
+    setattr(cls, unregister, staticmethod(forget))
 
 
 def _unregister_all() -> None:
     while _REGISTERED:
-        cls, unregister, name = _REGISTERED.pop()
+        (cls, name), unregister = _REGISTERED.popitem()
         try:
             getattr(cls, unregister)(name)
         except Exception:  # noqa: BLE001 - best effort at interpreter exit
@@ -54,9 +71,242 @@ def _unregister_all() -> None:
 
 
 {% for r in registries %}
-_track({{ r.cls }}, "{{ r.register }}", "{{ r.unregister }}", "{{ r.key }}")
+_track({{ r.cls }}, "{{ r.register }}", "{{ r.unregister }}", "{{ r.key }}", "{{ r.forget_key }}")
 {% endfor %}
 _atexit.register(_unregister_all)
+{% endif %}
+{% if abstract_classes %}
+
+
+def _refuse_instances(cls: _Any) -> None:
+    """Subclasses are fine; the class itself has pure virtual methods."""
+    init = cls.__init__
+
+    def __init__(self: _Any, *args: _Any, **kwargs: _Any) -> None:
+        init(self, *args, **kwargs)
+        # A factory such as from_string(text) builds a concrete object; what is refused is
+        # the abstract class's own constructor.
+        if type(self) is cls and self._xsb_is_trampoline():
+            raise TypeError(
+                f"{cls.__name__} is abstract: subclass it and implement its virtual methods"
+            )
+
+    __init__.__doc__ = init.__doc__
+    cls.__init__ = __init__
+
+
+{% for c in abstract_classes %}
+_refuse_instances({{ c }})
+{% endfor %}
+{% endif %}
+{% if live_lists %}
+
+
+class _LiveList(list):  # type: ignore[type-arg]
+    """A list property of a C++ object. C++ holds the elements, so a change to this list is
+    written back through the property's setter, and is kept only if the setter accepts it."""
+
+    __slots__ = ("_push",)
+
+    def __init__(self, items: _Any, push: _Any) -> None:
+        super().__init__(items)
+        self._push = push
+
+    def __reduce__(self) -> _Any:
+        return (list, (list(self),))
+
+
+def _mutator(name: str) -> _Any:
+    def method(self: _LiveList, *args: _Any, **kwargs: _Any) -> _Any:
+        updated = list(self)
+        result = getattr(updated, name)(*args, **kwargs)
+        self._push(updated)
+        list.__setitem__(self, slice(None), updated)
+        return self if name in ("__iadd__", "__imul__") else result
+
+    method.__name__ = name
+    method.__doc__ = getattr(list, name).__doc__
+    return method
+
+
+for _name in (
+    "append", "extend", "insert", "remove", "pop", "clear", "sort", "reverse",
+    "__setitem__", "__delitem__", "__iadd__", "__imul__",
+):  # fmt: skip
+    setattr(_LiveList, _name, _mutator(_name))
+
+
+def _live_list(cls: _Any, name: str) -> None:
+    prop = getattr(cls, name)
+
+    def get(self: _Any) -> _LiveList:
+        return _LiveList(prop.fget(self), lambda items: prop.fset(self, items))
+
+    get.__doc__ = prop.__doc__
+    setattr(cls, name, property(get, prop.fset, None, prop.__doc__))
+
+
+{% for c in live_lists %}
+{% for n in c.names %}
+_live_list({{ c.cls }}, "{{ n }}")
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if frozen_lists %}
+
+
+class _FrozenList(list):  # type: ignore[type-arg]
+    """A read-only list property of a C++ object. The property has no setter, so a change
+    to this list would be kept nowhere: it is refused instead of being silently lost."""
+
+    __slots__ = ("_what",)
+
+    def __init__(self, items: _Any, what: str) -> None:
+        super().__init__(items)
+        self._what = what
+
+    def __reduce__(self) -> _Any:
+        return (list, (list(self),))
+
+
+def _refuse(name: str) -> _Any:
+    def method(self: _FrozenList, *args: _Any, **kwargs: _Any) -> _Any:
+        raise TypeError(
+            f"{self._what} is read-only: this list is a copy, so {name}() would change "
+            "nothing. Build a new object instead."
+        )
+
+    method.__name__ = name
+    method.__doc__ = getattr(list, name).__doc__
+    return method
+
+
+for _name in (
+    "append", "extend", "insert", "remove", "pop", "clear", "sort", "reverse",
+    "__setitem__", "__delitem__", "__iadd__", "__imul__",
+):  # fmt: skip
+    setattr(_FrozenList, _name, _refuse(_name))
+
+
+def _frozen_list(cls: _Any, name: str) -> None:
+    prop = getattr(cls, name)
+    what = f"{cls.__name__}.{name}"
+
+    def get(self: _Any) -> _FrozenList:
+        return _FrozenList(prop.fget(self), what)
+
+    get.__doc__ = prop.__doc__
+    setattr(cls, name, property(get, None, None, prop.__doc__))
+
+
+{% for c in frozen_lists %}
+{% for n in c.names %}
+_frozen_list({{ c.cls }}, "{{ n }}")
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if pickles %}
+{% set kinds = pickles | map(attribute="kind") | list %}
+{% if "fields" in kinds %}
+
+
+def _restore(cls: _Any, state: dict[str, _Any]) -> _Any:
+    obj = cls()
+    for name, value in state.items():
+        setattr(obj, name, value)
+    return obj
+
+
+def _picklable_by_fields(cls: _Any, names: list[str]) -> None:
+    def __reduce__(self: _Any) -> _Any:
+        return (_restore, (type(self), {n: getattr(self, n) for n in names}))
+
+    cls.__reduce__ = __reduce__
+{% endif %}
+{% if "text" in kinds or "script" in kinds %}
+
+
+def _restore_script_object(cls: _Any, state: dict[str, _Any]) -> _Any:
+    obj = cls()
+    obj.__dict__.update(state)
+    return obj
+
+
+def _reduce_script_object(self: _Any, base: _Any, reason: str) -> _Any:
+    """A script's subclass has no C++ state to write down: the object is rebuilt by calling
+    its class without arguments and restoring its attributes. Anything else (an object C++
+    made) has nothing to rebuild it from, and `reason` says so."""
+    state = getattr(self, "__dict__", None)
+    if state is None or type(self) is base:
+        raise _pickle.PicklingError(reason)
+    try:
+        _inspect.signature(type(self)).bind()
+    except TypeError:
+        raise _pickle.PicklingError(
+            f"{type(self).__name__} cannot be rebuilt without arguments: pickling a script "
+            "subclass calls its class with none (give it a __reduce__ otherwise)"
+        ) from None
+    except ValueError:  # no signature to check
+        pass
+    return (_restore_script_object, (type(self), dict(state)))
+{% endif %}
+{% if "text" in kinds %}
+
+
+def _from_text(cls: _Any, text: str) -> _Any:
+    return cls.from_string(text)
+
+
+def _picklable_by_text(cls: _Any) -> None:
+    def __reduce__(self: _Any) -> _Any:
+        text = self.to_string()
+        if not text:
+            return _reduce_script_object(
+                self,
+                cls,
+                f"this {type(self).__name__} was not built from text (from_string), "
+                "so it has no text to rebuild it from",
+            )
+        return (_from_text, (cls, text))
+
+    cls.__reduce__ = __reduce__
+{% endif %}
+{% if "script" in kinds %}
+
+
+def _picklable_as_script_object(cls: _Any) -> None:
+    def __reduce__(self: _Any) -> _Any:
+        return _reduce_script_object(
+            self,
+            cls,
+            f"this {type(self).__name__} was made by C++ and has no way to be rebuilt: "
+            "only a script's own subclass of it can be pickled",
+        )
+
+    cls.__reduce__ = __reduce__
+{% endif %}
+{% if "args" in kinds %}
+
+
+def _picklable_by_args(cls: _Any, names: list[str]) -> None:
+    def __reduce__(self: _Any) -> _Any:
+        return (type(self), tuple(getattr(self, n) for n in names))
+
+    cls.__reduce__ = __reduce__
+{% endif %}
+
+
+{% for c in pickles %}
+{% if c.kind == "args" %}
+_picklable_by_args({{ c.cls }}, {{ c.names }})
+{% elif c.kind == "text" %}
+_picklable_by_text({{ c.cls }})
+{% elif c.kind == "script" %}
+_picklable_as_script_object({{ c.cls }})
+{% else %}
+_picklable_by_fields({{ c.cls }}, {{ c.names }})
+{% endif %}
+{% endfor %}
 {% endif %}
 {% if extensions %}
 

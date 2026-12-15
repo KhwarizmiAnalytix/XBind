@@ -39,6 +39,23 @@ BusinessDayConvention("IMM").roll("2026-12-25", "3M")
   Types with a `T(double)` constructor handle fractional days themselves. Other types
   require a valid whole-day serial. Types with a compatible `T::from_string` also accept
   text. Dates come back as `datetime.date`. Passing `datetime.datetime` raises `TypeError`.
+  A date outside years 1 to 9999 comes back as an `OverflowError` that names the date.
+- An abstract `EXTENSIBLE` class cannot be instantiated (`TypeError`); a script subclass can, and a
+  factory such as `from_string` may still return a concrete object.
+- A writable list property (a `std::vector` field, or a getter with `set_x`) returns a list that
+  writes itself back: `obj.items.append(x)` changes the C++ object, and a change that the setter
+  rejects is not kept. A read-only list property (a getter with no `set_x`) returns a list that
+  refuses every change with `TypeError`, because a change would be kept nowhere.
+- Pickling and `copy` work for a class that offers one of these, tried in order: a public
+  constructor whose parameters can all be read back under the same names (properties or
+  fields); `to_string()` plus a static `from_string(text)` that makes the class (an empty text
+  raises `pickle.PicklingError`; whoever reads it needs the same registrations); a plain
+  struct with writable fields. A script's own subclass of an `EXTENSIBLE` class is pickled
+  too, whichever of these the class offers and when an object has no text: it is rebuilt by
+  calling its class without arguments (a class that needs some raises `pickle.PicklingError`
+  when it is pickled) and restoring its attributes. An object that C++ made from such a class
+  raises `pickle.PicklingError`. Any other class raises pickle's own `TypeError`. A module
+  can still give a class its own `__reduce__` in `bindings/extensions/python/<class>.py`.
 - Changing an object that C++ returned as `const` is a `TypeError`. An object that C++ lent to an
   override raises `ReferenceError` when it is used after the call.
 - Importing a package checks that the packages it uses were built from the same headers, by the

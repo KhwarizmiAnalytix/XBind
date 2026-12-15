@@ -178,4 +178,5 @@ left out; `xsigma-bind parse -v` lists everything that is.
   `-` → `__neg__`, `()` → `__call__`). A defaulted `<=>` adds `<`, `<=`, `>` and `>=`.
 - `to_string()` provides `__str__` and `__repr__`; `hash()` provides `__hash__`.
 - Static `register_x(key, …)` / `unregister_x(key)` pairs are treated as a registry:
-  anything Python registers is unregistered at interpreter exit.
+  anything Python registers is unregistered at interpreter exit. Python keeps one entry per
+  key, so unregistering a key (or registering it again) does not make the list grow.
