@@ -9,7 +9,8 @@ a current Xcode libc++), so a system LLVM is preferred when one is found:
 
 1. ``--libclang`` / ``XSIGMA_BIND_LIBCLANG``: an explicit libclang shared library.
 2. A system LLVM: ``llvm-config``, Homebrew, the Xcode toolchain, ``/usr/lib/llvm-*``,
-   ``C:\\Program Files\\LLVM``. The newest is used.
+   ``C:\\Program Files\\LLVM``, the LLVM of ``clang-cl``/``clang`` on ``PATH`` (Windows).
+   The first found is used.
 3. The libclang bundled in the pinned wheel.
 
 The Clang resource directory (``stddef.h``, ``stdarg.h``, ...) must match the libclang
@@ -83,6 +84,12 @@ def system_candidates() -> list[str]:
             found.append(str(Path(clang).parent.parent / "lib" / "libclang.dylib"))
         found.append("/Library/Developer/CommandLineTools/usr/lib/libclang.dylib")
     elif system == "Windows":
+        # The LLVM of the compiler on PATH (clang-cl, clang), wherever it is installed:
+        # it is the one the build uses, so its libclang parses the same system headers.
+        for tool in ("clang-cl", "clang"):
+            compiler = shutil.which(tool)
+            if compiler:
+                found.append(str(Path(compiler).parent / "libclang.dll"))
         for base in (
             os.environ.get("ProgramFiles", r"C:\Program Files"),
             os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),

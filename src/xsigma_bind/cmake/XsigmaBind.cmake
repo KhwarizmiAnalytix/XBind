@@ -77,8 +77,19 @@ function(_xsigma_bind_command out_var)
   # PYTHONPATH points at the site-packages this file was installed into, so the
   # matching generator (and its pinned dependencies) is used.
   set(_cmd "${CMAKE_COMMAND}" -E env "PYTHONPATH=${_XSIGMA_BIND_SITE_DIR}")
-  if(XSIGMA_BIND_LIBCLANG)
-    list(APPEND _cmd "XSIGMA_BIND_LIBCLANG=${XSIGMA_BIND_LIBCLANG}")
+  set(_libclang "${XSIGMA_BIND_LIBCLANG}")
+  # Not given: with clang or clang-cl, the libclang of the LLVM that compiles the library
+  # parses the same system headers; the wheel's older one may not.
+  if(NOT _libclang AND CMAKE_CXX_COMPILER MATCHES "[Cc]lang")
+    get_filename_component(_cc_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    foreach(_name libclang.dll libclang.so libclang.dylib)
+      if(NOT _libclang AND EXISTS "${_cc_dir}/${_name}")
+        set(_libclang "${_cc_dir}/${_name}")
+      endif()
+    endforeach()
+  endif()
+  if(_libclang)
+    list(APPEND _cmd "XSIGMA_BIND_LIBCLANG=${_libclang}")
   endif()
   list(APPEND _cmd "${Python3_EXECUTABLE}" -m xsigma_bind)
   set(${out_var} "${_cmd}" PARENT_SCOPE)
