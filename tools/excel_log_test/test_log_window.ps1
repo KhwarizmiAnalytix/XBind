@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
+﻿# SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 <#
 .SYNOPSIS
@@ -84,6 +84,23 @@ namespace XsigmaLogTest
         public static string Title(IntPtr h) { var s = new StringBuilder(1024); GetWindowTextW(h, s, 1024); return s.ToString(); }
         public static uint Pid(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
         public static int Width(IntPtr h) { RECT r; GetWindowRect(h, out r); return r.R - r.L; }
+
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] static extern int MapWindowPoints(IntPtr from, IntPtr to, ref RECT r, int n);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int h2, uint flags);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+
+        // Resizes a window from outside, keeping its top left corner.
+        public static void Resize(IntPtr h, int width, int height) { SetWindowPos(h, IntPtr.Zero, 100, 100, width, height, 0x0010 | 0x0004); }  // NOACTIVATE | NOZORDER
+        // The size of the inside of a window: { width, height }.
+        public static int[] Client(IntPtr h) { RECT r; GetClientRect(h, out r); return new[] { r.R, r.B }; }
+        // A child's rectangle in the client coordinates of its parent: { left, top, right, bottom }.
+        public static int[] ChildRect(IntPtr parent, IntPtr child)
+        {
+            RECT r; GetWindowRect(child, out r);
+            MapWindowPoints(IntPtr.Zero, parent, ref r, 2);
+            return new[] { r.L, r.T, r.R, r.B };
+        }
 
         public static string Text(IntPtr h)
         {
@@ -259,10 +276,11 @@ try {
     Click Colors; Start-Sleep -Milliseconds 500
 
     # The splitter: a drag from the gap between the panes.
-    $before = [XsigmaLogTest.W]::Width($panes[0]); $gap = $before + 4
-    [void][XsigmaLogTest.W]::SendMessageW($lw, $WM_LBUTTONDOWN, [IntPtr]1, [IntPtr]($gap -bor (100 -shl 16)))
-    [void][XsigmaLogTest.W]::SendMessageW($lw, $WM_MOUSEMOVE, [IntPtr]1, [IntPtr](($gap - 150) -bor (100 -shl 16)))
-    [void][XsigmaLogTest.W]::SendMessageW($lw, $WM_LBUTTONUP, [IntPtr]0, [IntPtr](($gap - 150) -bor (100 -shl 16)))
+    # Low in the window: the title bar, toolbar and headers (about 150 px at 150%) are above it.
+    $before = [XsigmaLogTest.W]::Width($panes[0]); $gap = $before + 4; $row = 400
+    [void][XsigmaLogTest.W]::SendMessageW($lw, $WM_LBUTTONDOWN, [IntPtr]1, [IntPtr]($gap -bor ($row -shl 16)))
+    [void][XsigmaLogTest.W]::SendMessageW($lw, $WM_MOUSEMOVE, [IntPtr]1, [IntPtr](($gap - 150) -bor ($row -shl 16)))
+    [void][XsigmaLogTest.W]::SendMessageW($lw, $WM_LBUTTONUP, [IntPtr]0, [IntPtr](($gap - 150) -bor ($row -shl 16)))
     $after = [XsigmaLogTest.W]::Width($panes[0])
     Check 'splitter drag resizes the panes' (($before - $after) -gt 100) "$before -> $after px"
 
@@ -270,6 +288,29 @@ try {
     Check 'Reload keeps the file' ((@(Get-Headers) -match 'sample.log') -and (@(Get-Headers) -match '10 of 10 lines'))
     Click Close; Start-Sleep -Milliseconds 500
     Check 'Close file removes the pane' (-not (@(Get-Headers) -match 'sample.log'))
+
+    # The size: after the window is resized, maximized and restored, the toolbar and the live pane
+    # must still end at its edges (a file is not open now, so the live pane takes the whole width).
+    function Test-Fit([string]$when) {
+        Start-Sleep -Milliseconds 400
+        $c = [XsigmaLogTest.W]::Client($lw)
+        $pane = [XsigmaLogTest.W]::ChildRect($lw, (Get-Panes)[0])
+        $close = [XsigmaLogTest.W]::ChildRect($lw, [XsigmaLogTest.W]::GetDlgItem($lw, $Id.Close))
+        $theme = [XsigmaLogTest.W]::ChildRect($lw, [XsigmaLogTest.W]::GetDlgItem($lw, 112))
+        $m = 14 * 1.5  # the right margin (14 px at 96 dpi), 150 % screen; a few pixels of slack
+        Check "$when`: pane fills the width" ($pane[0] -eq 0 -and $pane[2] -eq $c[0]) "pane $($pane -join ',') in $($c -join 'x')"
+        Check "$when`: pane fills the height" ($pane[3] -eq $c[1]) "pane bottom $($pane[3]) in $($c[1])"
+        Check "$when`: toolbar sticks to the right edge" ([Math]::Abs(($c[0] - $close[2]) - $m) -le 6) "Close ends $($c[0] - $close[2]) px from the edge"
+        Check "$when`: look switch sticks to the right edge" ([Math]::Abs(($c[0] - $theme[2]) - $m) -le 6) "switch ends $($c[0] - $theme[2]) px from the edge"
+    }
+    Test-Fit 'at its first size'
+    [XsigmaLogTest.W]::Resize($lw, 1500, 900); Test-Fit 'bigger'
+    [XsigmaLogTest.W]::Resize($lw, 1400, 500); Test-Fit 'smaller'
+    [XsigmaLogTest.W]::Shot($lw, (Join-Path $OutDir "$Tag-resized.png"))
+    [void][XsigmaLogTest.W]::ShowWindow($lw, 3); Test-Fit 'maximized'  # SW_MAXIMIZE
+    [void][XsigmaLogTest.W]::ShowWindow($lw, 9); Test-Fit 'restored'   # SW_RESTORE
+    $restored = [XsigmaLogTest.W]::Client($lw)
+    Check 'restore returns to the size before' (($restored[0] -eq 1400) -and ($restored[1] -gt 400)) "$($restored -join 'x')"
 
     # A burst of lines: the time a line takes is the time an add-in's calculation waits for it.
     # These limits suit a desktop PC; a slow or busy machine may need larger ones.

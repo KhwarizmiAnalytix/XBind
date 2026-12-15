@@ -14,11 +14,15 @@
 #define NOMINMAX
 #include <windows.h>
 #include <commdlg.h>
+#include <dwmapi.h>
+#include <objidl.h>
 #include <richedit.h>
+#include <uxtheme.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cwchar>
 #include <cwctype>
 #include <iterator>
@@ -26,9 +30,18 @@
 #include <utility>
 #include <vector>
 
+// GDI+ (rounded, smooth shapes) needs these two with NOMINMAX.
+using std::max;
+using std::min;
+#include <gdiplus.h>
+
 #pragma comment(lib, "user32")
 #pragma comment(lib, "gdi32")
 #pragma comment(lib, "comdlg32")
+#pragma comment(lib, "gdiplus")
+#pragma comment(lib, "dwmapi")
+#pragma comment(lib, "uxtheme")
+#pragma comment(lib, "advapi32")
 
 namespace xsigma_xll
 {
@@ -48,8 +61,11 @@ constexpr UINT      SHOW_MESSAGE   = WM_APP + 1;
 constexpr int       MAX_TEXT       = 1 << 20;  // characters; then the older half is dropped
 
 // The window's own layout and limits.
-constexpr int         TOOLBAR_HEIGHT = 32;
-constexpr int         HEADER_HEIGHT  = 20;
+constexpr int         TITLE_HEIGHT   = 38;  // the title bar with the traffic lights
+constexpr int         TOOLBAR_HEIGHT = 40;
+constexpr int         HEADER_HEIGHT  = 22;
+constexpr int         CONTROL_HEIGHT = 26;
+constexpr int         EDGE_WIDTH     = 6;  // the grip to resize the window
 constexpr int         SPLIT_WIDTH    = 6;
 constexpr int         MIN_PANE_WIDTH = 120;
 constexpr UINT_PTR    TIMER_SEARCH   = 1;  // typing in the search box settles
@@ -69,8 +85,55 @@ enum control : int
     ID_ONLY,
     ID_OPEN,
     ID_RELOAD,
-    ID_CLOSE
+    ID_CLOSE,
+    ID_THEME
 };
+
+// The two looks of the text displayers, white or black: the switch changes only these.
+struct palette
+{
+    COLORREF text_bg;
+    COLORREF text;
+    COLORREF warn;
+    COLORREF error;
+};
+
+constexpr palette LIGHT_LOOK = {RGB(255, 255, 255), RGB(29, 29, 31), RGB(190, 90, 0), RGB(200, 0, 21)};
+constexpr palette DARK_LOOK  = {RGB(16, 16, 18), RGB(229, 229, 231), RGB(255, 159, 10), RGB(255, 85, 72)};
+
+// The rest of the window (title bar, toolbar, headers): Excel's own colors, whatever the switch says.
+struct frame_palette
+{
+    COLORREF title;           // Excel green
+    COLORREF title_inactive;  // when another window is in front
+    COLORREF title_text;
+    COLORREF bar;             // toolbar and headers: the light gray of Excel's ribbon
+    COLORREF hairline;
+    COLORREF text;
+    COLORREF dim;             // secondary text
+    COLORREF field;           // the search box
+    COLORREF field_edge;
+    COLORREF chip_off;        // a toggle that is off
+    COLORREF button;
+    COLORREF button_edge;
+    COLORREF accent;          // a toggle that is on
+    COLORREF light_off;       // traffic lights of a window that is not in front
+};
+
+constexpr frame_palette EXCEL_LOOK = {RGB(33, 115, 70),
+    RGB(100, 157, 126),
+    RGB(255, 255, 255),
+    RGB(243, 243, 243),
+    RGB(210, 210, 210),
+    RGB(38, 38, 38),
+    RGB(100, 100, 100),
+    RGB(255, 255, 255),
+    RGB(196, 196, 196),
+    RGB(225, 225, 225),
+    RGB(255, 255, 255),
+    RGB(196, 196, 196),
+    RGB(33, 115, 70),
+    RGB(176, 205, 190)};
 
 std::atomic<const char*> addin_name{nullptr};  // set once this add-in is logging
 
@@ -150,11 +213,30 @@ struct window_state
     std::wstring file_path;
     std::wstring last_dir;
     double       scale = 1.0;  // the screen's DPI over 96: sizes below are for 96
+
+    bool    dark         = true;   // the look: black text displayer, or white
+    bool    in_front     = true;   // the window is the active one
+    bool    on[ID_THEME + 1] = {};  // the toggles of the toolbar, by control
+    HFONT   gui          = nullptr;
+    HFONT   title_font   = nullptr;
+    HFONT   symbols      = nullptr;
+    HBRUSH  chrome_brush = nullptr;
+    HBRUSH  field_brush  = nullptr;
+    RECT    field{};                // the rounded box around the search text
+    int     chrome_h     = 0;       // title bar, toolbar and headers
+    bool    lights_hover = false;   // the pointer is over the traffic lights
+    bool    tracking     = false;
+    int     light_press  = -1;
 } ui;
 
 int px(int size)
 {
     return static_cast<int>(size * ui.scale + 0.5);
+}
+
+const palette& look()
+{
+    return ui.dark ? DARK_LOOK : LIGHT_LOOK;
 }
 
 std::wstring lower(std::wstring s)
@@ -168,11 +250,12 @@ std::wstring lower(std::wstring s)
 
 COLORREF color_of(severity kind)
 {
+    const palette& p = look();
     if (!ui.f.colors)
     {
-        return RGB(0, 0, 0);
+        return p.text;
     }
-    return kind == ERROR_LINE ? RGB(200, 0, 0) : kind == WARNING_LINE ? RGB(170, 100, 0) : RGB(0, 0, 0);
+    return kind == ERROR_LINE ? p.error : kind == WARNING_LINE ? p.warn : p.text;
 }
 
 // The severity a line of a file has: the first level word in its start, else the one before it
@@ -286,8 +369,9 @@ public:
 
         CHARFORMAT2W mark{};
         mark.cbSize      = sizeof mark;
-        mark.dwMask      = CFM_BACKCOLOR;
+        mark.dwMask      = CFM_BACKCOLOR | CFM_COLOR;
         mark.crBackColor = HIT_COLOR;
+        mark.crTextColor = RGB(0, 0, 0);  // readable on the yellow in both looks
         for (const auto& [from, to] : marks_)
         {
             ::SendMessageW(edit, EM_SETSEL, end.cpMin + from, end.cpMin + to);
@@ -396,7 +480,7 @@ void rebuild(pane& p, jump where)
 
 bool checked(int id)
 {
-    return ::SendMessageW(::GetDlgItem(ui.window, id), BM_GETCHECK, 0, 0) == BST_CHECKED;
+    return ui.on[id];
 }
 
 // Reads the toolbar, then draws both panes again. A changed search text goes to its first match
@@ -541,12 +625,64 @@ void layout()
     RECT client{};
     ::GetClientRect(ui.window, &client);
     const int width  = client.right;
-    const int bar    = px(TOOLBAR_HEIGHT);
+    const int title  = px(TITLE_HEIGHT);
+    const int bar    = title + px(TOOLBAR_HEIGHT);  // where the headers start
     const int head   = px(HEADER_HEIGHT);
     const int top    = bar + head;
     const int height = std::max(0, static_cast<int>(client.bottom) - top);
     const int split  = px(SPLIT_WIDTH);
     const int least  = px(MIN_PANE_WIDTH);
+    ui.chrome_h      = top;
+
+    // The title bar: the look switch on the right.
+    const int switch_w = px(46);
+    const int switch_h = px(24);
+    ::MoveWindow(::GetDlgItem(ui.window, ID_THEME),
+        width - px(14) - switch_w,
+        (title - switch_h) / 2,
+        switch_w,
+        switch_h,
+        TRUE);
+
+    // The toolbar: toggles on the left, files on the right, the search box takes the rest.
+    const int ctl_h = px(CONTROL_HEIGHT);
+    const int ctl_y = title + (px(TOOLBAR_HEIGHT) - ctl_h) / 2;
+    const int gap   = px(6);
+    const auto put  = [&](int id, int x, int w)
+    { ::MoveWindow(::GetDlgItem(ui.window, id), x, ctl_y, w, ctl_h, TRUE); };
+
+    using item = std::pair<int, int>;  // control, width
+
+    int left = px(14);
+    for (const item& it : {item{ID_INFO, 46}, item{ID_WARN, 50}, item{ID_ERROR, 52}, item{ID_COLORS, 62}})
+    {
+        put(it.first, left, px(it.second));
+        left += px(it.second) + gap;
+    }
+    int right = width - px(14);
+    for (const item& it : {item{ID_CLOSE, 82}, item{ID_RELOAD, 62}, item{ID_OPEN, 92}})
+    {
+        right -= px(it.second);
+        put(it.first, right, px(it.second));
+        right -= gap;
+    }
+    right -= px(8);
+    for (const item& it : {item{ID_ONLY, 104}, item{ID_NEXT, 48}, item{ID_PREV, 48}})
+    {
+        right -= px(it.second);
+        put(it.first, right, px(it.second));
+        right -= gap;
+    }
+    const int field_left  = left + px(8);
+    const int field_right = std::max(field_left + px(60), right - px(2));
+    ui.field              = {field_left, ctl_y, field_right, ctl_y + ctl_h};
+    const int inner_h     = px(17);
+    ::MoveWindow(ui.search,
+        field_left + px(26),
+        ctl_y + (ctl_h - inner_h) / 2,
+        std::max(px(20), field_right - field_left - px(26) - px(10)),
+        inner_h,
+        TRUE);
 
     int live_width = width;
     if (ui.file_open)
@@ -555,7 +691,8 @@ void layout()
             static_cast<int>(width * ui.ratio), least, std::max(least, width - least - split));
     }
     ui.live_width = live_width;
-    ::MoveWindow(ui.live.header, 0, bar, live_width, head, TRUE);
+    // A header leaves its last row to the hairline that the window draws under the headers.
+    ::MoveWindow(ui.live.header, px(14), bar, std::max(0, live_width - px(14)), head - 1, TRUE);
     ::MoveWindow(ui.live.edit, 0, top, live_width, height, TRUE);
 
     const int file_at = live_width + split;
@@ -564,11 +701,12 @@ void layout()
     ::ShowWindow(ui.file.edit, show);
     if (ui.file_open)
     {
-        ::MoveWindow(ui.file.header, file_at, bar, width - file_at, head, TRUE);
+        ::MoveWindow(ui.file.header, file_at + px(14), bar, std::max(0, width - file_at - px(14)), head - 1, TRUE);
         ::MoveWindow(ui.file.edit, file_at, top, width - file_at, height, TRUE);
     }
     ::EnableWindow(ui.reload, ui.file_open);
     ::EnableWindow(ui.close, ui.file_open);
+    ::InvalidateRect(ui.window, nullptr, FALSE);
 }
 
 void open_file(const std::wstring& path)
@@ -622,6 +760,368 @@ void close_file()
     ui.active = &ui.live;
     layout();
     update_headers();
+}
+
+//---------------------------------------------------------------- the look
+// The look the window had last time, else the one of Windows' apps.
+bool initial_dark()
+{
+    DWORD value = 0;
+    DWORD size  = sizeof value;
+    if (::RegGetValueW(HKEY_CURRENT_USER,
+            L"Software\\XSigma\\LogWindow",
+            L"Dark",
+            RRF_RT_REG_DWORD,
+            nullptr,
+            &value,
+            &size) == ERROR_SUCCESS)
+    {
+        return value != 0;
+    }
+    size = sizeof value;
+    if (::RegGetValueW(HKEY_CURRENT_USER,
+            L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+            L"AppsUseLightTheme",
+            RRF_RT_REG_DWORD,
+            nullptr,
+            &value,
+            &size) == ERROR_SUCCESS)
+    {
+        return value == 0;
+    }
+    return true;
+}
+
+void save_look()
+{
+    HKEY key = nullptr;
+    if (::RegCreateKeyExW(HKEY_CURRENT_USER,
+            L"Software\\XSigma\\LogWindow",
+            0,
+            nullptr,
+            0,
+            KEY_SET_VALUE,
+            nullptr,
+            &key,
+            nullptr) == ERROR_SUCCESS)
+    {
+        const DWORD value = ui.dark ? 1 : 0;
+        ::RegSetValueExW(key, L"Dark", 0, REG_DWORD, reinterpret_cast<const BYTE*>(&value), sizeof value);
+        ::RegCloseKey(key);
+    }
+}
+
+COLORREF mix(COLORREF a, COLORREF b, int percent);
+
+// Paints what the switch decides: the text displayers and their scroll bars. The rest of the
+// window keeps Excel's colors. The lines already in the panes keep their old colors until the
+// caller draws them again.
+void apply_look()
+{
+    const palette&       p = look();
+    const frame_palette& f = EXCEL_LOOK;
+    for (HBRUSH* brush : {&ui.chrome_brush, &ui.field_brush})
+    {
+        if (*brush != nullptr)
+        {
+            ::DeleteObject(*brush);
+        }
+    }
+    ui.chrome_brush = ::CreateSolidBrush(f.bar);
+    ui.field_brush  = ::CreateSolidBrush(f.field);
+
+    for (pane* one : {&ui.live, &ui.file})
+    {
+        ::SendMessageW(one->edit, EM_SETBKGNDCOLOR, 0, static_cast<LPARAM>(p.text_bg));
+        CHARFORMAT2W format{};
+        format.cbSize      = sizeof format;
+        format.dwMask      = CFM_COLOR;
+        format.crTextColor = p.text;
+        ::SendMessageW(one->edit, EM_SETCHARFORMAT, SCF_DEFAULT, reinterpret_cast<LPARAM>(&format));
+        ::SetWindowTheme(one->edit, ui.dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+    }
+    const COLORREF rim = mix(f.title, RGB(0, 0, 0), 20);  // a darker green around the window
+    ::DwmSetWindowAttribute(ui.window, 34 /* DWMWA_BORDER_COLOR */, &rim, sizeof rim);
+    ::RedrawWindow(ui.window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+}
+
+//---------------------------------------------------------------- drawing
+Gdiplus::Color gp(COLORREF c, BYTE alpha = 255)
+{
+    return Gdiplus::Color(alpha, GetRValue(c), GetGValue(c), GetBValue(c));
+}
+
+// `percent` of b over a.
+COLORREF mix(COLORREF a, COLORREF b, int percent)
+{
+    const auto one = [&](BYTE x, BYTE y) { return static_cast<BYTE>((x * (100 - percent) + y * percent) / 100); };
+    return RGB(one(GetRValue(a), GetRValue(b)), one(GetGValue(a), GetGValue(b)), one(GetBValue(a), GetBValue(b)));
+}
+
+void round_path(Gdiplus::GraphicsPath& path, const Gdiplus::RectF& r, float radius)
+{
+    const float d = std::min(radius * 2.0f, std::min(r.Width, r.Height));
+    path.AddArc(r.X, r.Y, d, d, 180, 90);
+    path.AddArc(r.X + r.Width - d, r.Y, d, d, 270, 90);
+    path.AddArc(r.X + r.Width - d, r.Y + r.Height - d, d, d, 0, 90);
+    path.AddArc(r.X, r.Y + r.Height - d, d, d, 90, 90);
+    path.CloseFigure();
+}
+
+void fill_round(Gdiplus::Graphics& g, Gdiplus::RectF r, float radius, COLORREF fill, const COLORREF* edge)
+{
+    if (edge != nullptr)
+    {
+        r = Gdiplus::RectF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1.0f, r.Height - 1.0f);
+    }
+    Gdiplus::GraphicsPath path;
+    round_path(path, r, radius);
+    const Gdiplus::SolidBrush brush(gp(fill));
+    g.FillPath(&brush, &path);
+    if (edge != nullptr)
+    {
+        const Gdiplus::Pen pen(gp(*edge), 1.0f);
+        g.DrawPath(&pen, &path);
+    }
+}
+
+bool is_toggle(int id)
+{
+    return id == ID_INFO || id == ID_WARN || id == ID_ERROR || id == ID_COLORS || id == ID_ONLY;
+}
+
+// The switch between the white and the black text displayer: a pill on the title bar whose knob
+// shows the sun or the moon.
+void draw_switch(HDC dc, int w, int h)
+{
+    {
+        Gdiplus::Graphics g(dc);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        const COLORREF track = ui.dark ? RGB(28, 28, 30) : RGB(222, 238, 229);
+        fill_round(g, Gdiplus::RectF(0, 0, static_cast<float>(w), static_cast<float>(h)), h / 2.0f, track, nullptr);
+        const float pad  = static_cast<float>(px(2));
+        const float size = h - 2 * pad;
+        const float x    = ui.dark ? w - pad - size : pad;
+        const Gdiplus::SolidBrush shade(Gdiplus::Color(40, 0, 0, 0));
+        g.FillEllipse(&shade, x, pad + 1.0f, size, size);
+        const Gdiplus::SolidBrush knob(ui.dark ? Gdiplus::Color(255, 236, 236, 240) : Gdiplus::Color(255, 255, 255, 255));
+        g.FillEllipse(&knob, x, pad, size, size);
+    }
+    const int    size = h - 2 * px(2);
+    RECT         at   = {ui.dark ? w - px(2) - size : px(2), px(2), 0, h - px(2)};
+    at.right          = at.left + size;
+    const HGDIOBJ old = ::SelectObject(dc, ui.symbols);
+    ::SetBkMode(dc, TRANSPARENT);
+    ::SetTextColor(dc, ui.dark ? RGB(60, 60, 110) : RGB(255, 149, 0));
+    static constexpr wchar_t MOON[] = {0x263E, 0};  // by code point: no dependence on the source's encoding
+    static constexpr wchar_t SUN[]  = {0x2600, 0};
+    ::DrawTextW(dc, ui.dark ? MOON : SUN, -1, &at, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    ::SelectObject(dc, old);
+}
+
+// A control of the toolbar: a pill when it toggles, else a rounded button.
+void draw_button(const DRAWITEMSTRUCT& d)
+{
+    const frame_palette& p   = EXCEL_LOOK;
+    const int            id  = static_cast<int>(d.CtlID);
+    const int            w   = d.rcItem.right - d.rcItem.left;
+    const int            h   = d.rcItem.bottom - d.rcItem.top;
+    const HDC            mem = ::CreateCompatibleDC(d.hDC);
+    const HBITMAP        bmp = ::CreateCompatibleBitmap(d.hDC, w, h);
+    const HGDIOBJ        old = ::SelectObject(mem, bmp);
+    const RECT           all = {0, 0, w, h};
+    {
+        // Behind the rounded corners: the title bar for the switch, else the toolbar.
+        const HBRUSH behind = ::CreateSolidBrush(id == ID_THEME ? (ui.in_front ? p.title : p.title_inactive) : p.bar);
+        ::FillRect(mem, &all, behind);
+        ::DeleteObject(behind);
+    }
+
+    const bool pressed  = (d.itemState & ODS_SELECTED) != 0;
+    const bool disabled = (d.itemState & ODS_DISABLED) != 0;
+    if (id == ID_THEME)
+    {
+        draw_switch(mem, w, h);
+    }
+    else
+    {
+        const bool toggle = is_toggle(id);
+        const bool on     = toggle && ui.on[id];
+        COLORREF   fill   = on ? p.accent : toggle ? p.chip_off : p.button;
+        COLORREF   ink    = on ? RGB(255, 255, 255) : p.text;
+        if (pressed)
+        {
+            fill = on ? mix(fill, RGB(0, 0, 0), 18) : mix(fill, p.text, 14);
+        }
+        if (disabled)
+        {
+            ink = mix(p.dim, p.bar, 35);
+        }
+        {
+            Gdiplus::Graphics g(mem);
+            g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            const Gdiplus::RectF box(0, 0, static_cast<float>(w), static_cast<float>(h));
+            fill_round(g, box, toggle ? h / 2.0f : static_cast<float>(px(6)), fill, toggle ? nullptr : &p.button_edge);
+            if ((d.itemState & ODS_FOCUS) != 0 && (d.itemState & ODS_NOFOCUSRECT) == 0)
+            {
+                const Gdiplus::RectF ring(1.0f, 1.0f, w - 2.0f, h - 2.0f);
+                Gdiplus::GraphicsPath path;
+                round_path(path, ring, toggle ? h / 2.0f : static_cast<float>(px(6)));
+                const Gdiplus::Pen pen(gp(p.accent, 190), 2.0f);
+                g.DrawPath(&pen, &path);
+            }
+        }
+        wchar_t text[64] = {};
+        ::GetWindowTextW(d.hwndItem, text, static_cast<int>(std::size(text)));
+        RECT          at  = all;
+        const HGDIOBJ was = ::SelectObject(mem, ui.gui);
+        ::SetBkMode(mem, TRANSPARENT);
+        ::SetTextColor(mem, ink);
+        ::DrawTextW(mem, text, -1, &at, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        ::SelectObject(mem, was);
+    }
+    ::BitBlt(d.hDC, d.rcItem.left, d.rcItem.top, w, h, mem, 0, 0, SRCCOPY);
+    ::SelectObject(mem, old);
+    ::DeleteObject(bmp);
+    ::DeleteDC(mem);
+}
+
+// The traffic lights: where each is, and which one a point is on (or -1).
+Gdiplus::PointF light_center(int index)
+{
+    return Gdiplus::PointF(static_cast<float>(px(20) + index * px(20)), px(TITLE_HEIGHT) / 2.0f);
+}
+
+int light_at(int x, int y)
+{
+    for (int i = 0; i < 3; ++i)
+    {
+        const Gdiplus::PointF c = light_center(i);
+        const float           r = static_cast<float>(px(9));
+        if ((x - c.X) * (x - c.X) + (y - c.Y) * (y - c.Y) <= r * r)
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void paint_lights(Gdiplus::Graphics& g)
+{
+    const frame_palette& p    = EXCEL_LOOK;
+    const COLORREF   lit[3]   = {RGB(255, 95, 87), RGB(254, 188, 46), RGB(40, 200, 64)};
+    const COLORREF   glyph[3] = {RGB(100, 0, 0), RGB(110, 70, 0), RGB(0, 80, 10)};
+    const float      radius   = static_cast<float>(px(6));
+    for (int i = 0; i < 3; ++i)
+    {
+        const Gdiplus::PointF c = light_center(i);
+        COLORREF              fill = ui.in_front ? lit[i] : p.light_off;
+        if (ui.light_press == i)
+        {
+            fill = mix(fill, RGB(0, 0, 0), 22);
+        }
+        const Gdiplus::SolidBrush brush(gp(fill));
+        g.FillEllipse(&brush, c.X - radius, c.Y - radius, radius * 2, radius * 2);
+        const Gdiplus::Pen rim(Gdiplus::Color(55, 0, 0, 0), 1.0f);
+        g.DrawEllipse(&rim, c.X - radius + 0.5f, c.Y - radius + 0.5f, radius * 2 - 1, radius * 2 - 1);
+        if (!ui.lights_hover)
+        {
+            continue;
+        }
+        Gdiplus::Pen mark(gp(glyph[i], 220), 1.4f * static_cast<float>(ui.scale));
+        mark.SetStartCap(Gdiplus::LineCapRound);
+        mark.SetEndCap(Gdiplus::LineCapRound);
+        const float a = 2.6f * static_cast<float>(ui.scale);
+        if (i == 0)
+        {
+            g.DrawLine(&mark, c.X - a, c.Y - a, c.X + a, c.Y + a);
+            g.DrawLine(&mark, c.X - a, c.Y + a, c.X + a, c.Y - a);
+        }
+        else if (i == 1)
+        {
+            g.DrawLine(&mark, c.X - a - 0.5f, c.Y, c.X + a + 0.5f, c.Y);
+        }
+        else
+        {
+            g.DrawLine(&mark, c.X - a, c.Y, c.X + a, c.Y);
+            g.DrawLine(&mark, c.X, c.Y - a, c.X, c.Y + a);
+        }
+    }
+}
+
+// The whole of the window that is not a child: title bar, toolbar, the box around the search text,
+// the rule under the headers and the bar between the panes.
+void paint_window(HWND window)
+{
+    PAINTSTRUCT ps{};
+    const HDC   dc = ::BeginPaint(window, &ps);
+    RECT        client{};
+    ::GetClientRect(window, &client);
+    const int      w   = client.right;
+    const int      h   = client.bottom;
+    const frame_palette& p   = EXCEL_LOOK;
+    const HDC            mem = ::CreateCompatibleDC(dc);
+    const HBITMAP        bmp = ::CreateCompatibleBitmap(dc, std::max(w, 1), std::max(h, 1));
+    const HGDIOBJ        old = ::SelectObject(mem, bmp);
+    ::FillRect(mem, &client, ui.chrome_brush);
+    {
+        const HBRUSH title = ::CreateSolidBrush(ui.in_front ? p.title : p.title_inactive);
+        const RECT   bar   = {0, 0, w, px(TITLE_HEIGHT)};
+        ::FillRect(mem, &bar, title);
+        ::DeleteObject(title);
+    }
+
+    if (ui.chrome_h > 0)
+    {
+        const HBRUSH rule = ::CreateSolidBrush(p.hairline);
+        const RECT   line = {0, ui.chrome_h - 1, w, ui.chrome_h};
+        ::FillRect(mem, &line, rule);
+        ::DeleteObject(rule);
+    }
+    {
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        paint_lights(g);
+
+        const RECT& f = ui.field;
+        if (f.right > f.left)
+        {
+            const Gdiplus::RectF box(static_cast<float>(f.left),
+                static_cast<float>(f.top),
+                static_cast<float>(f.right - f.left),
+                static_cast<float>(f.bottom - f.top));
+            fill_round(g, box, static_cast<float>(px(6)), p.field, &p.field_edge);
+
+            // The magnifier.
+            const float s  = static_cast<float>(ui.scale);
+            const float cx = f.left + 9.0f * s;
+            const float cy = (f.top + f.bottom) / 2.0f - 1.0f * s;
+            Gdiplus::Pen glass(gp(p.dim), 1.4f * s);
+            glass.SetEndCap(Gdiplus::LineCapRound);
+            g.DrawEllipse(&glass, cx, cy - 4.5f * s, 9.0f * s, 9.0f * s);
+            g.DrawLine(&glass, cx + 7.8f * s, cy + 3.3f * s, cx + 11.0f * s, cy + 6.5f * s);
+        }
+    }
+
+    RECT       at   = {px(86), 0, w - px(86), px(TITLE_HEIGHT)};
+    const HGDIOBJ was = ::SelectObject(mem, ui.title_font);
+    ::SetBkMode(mem, TRANSPARENT);
+    ::SetTextColor(mem, ui.in_front ? p.title_text : mix(p.title_text, p.title_inactive, 30));
+    ::DrawTextW(mem, L"XSigma log", -1, &at, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    ::SelectObject(mem, was);
+
+    // What the switch on the right of the title bar changes.
+    RECT label = {w - px(14) - px(46) - px(8) - px(130), 0, w - px(14) - px(46) - px(8), px(TITLE_HEIGHT)};
+    ::SelectObject(mem, ui.gui);
+    ::SetTextColor(mem, mix(p.title_text, p.title, 15));
+    ::DrawTextW(mem, L"Text background", -1, &label, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    ::SelectObject(mem, was);
+
+    ::BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+    ::SelectObject(mem, old);
+    ::DeleteObject(bmp);
+    ::DeleteDC(mem);
+    ::EndPaint(window, &ps);
 }
 
 //---------------------------------------------------------------- the window
@@ -704,11 +1204,100 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     switch (message)
     {
-    case WM_SIZE:
-        layout();
+    case WM_ERASEBKGND:
+        return 1;  // paint_window draws it all, in one go
+    case WM_PAINT:
+        if (ui.ready)
+        {
+            paint_window(window);
+            return 0;
+        }
+        break;
+    case WM_NCCALCSIZE:  // no frame of Windows: the window draws its own title bar
+        if (w != 0)
+        {
+            if (::IsZoomed(window))  // a maximized window overhangs the screen by its frame
+            {
+                auto& rect = reinterpret_cast<NCCALCSIZE_PARAMS*>(l)->rgrc[0];
+                const int pad = ::GetSystemMetrics(SM_CXPADDEDBORDER);
+                rect.left += ::GetSystemMetrics(SM_CXFRAME) + pad;
+                rect.right -= ::GetSystemMetrics(SM_CXFRAME) + pad;
+                rect.top += ::GetSystemMetrics(SM_CYFRAME) + pad;
+                rect.bottom -= ::GetSystemMetrics(SM_CYFRAME) + pad;
+            }
+            return 0;
+        }
+        break;
+    case WM_SIZE:  // toolbar, headers and panes follow the new size of the window
+        if (w != SIZE_MINIMIZED)
+        {
+            layout();
+        }
         return 0;
+    case WM_NCACTIVATE:
+        ui.in_front = w != 0;
+        ::InvalidateRect(window, nullptr, FALSE);
+        return ::DefWindowProcW(window, message, w, -1);  // -1: do not draw a frame
+    case WM_NCHITTEST:
+    {
+        POINT at{static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))};
+        ::ScreenToClient(window, &at);
+        RECT client{};
+        ::GetClientRect(window, &client);
+        if (!::IsZoomed(window))  // the grips to resize, as the frame is not drawn
+        {
+            const int  grip   = px(EDGE_WIDTH);
+            const bool left   = at.x < grip;
+            const bool right  = at.x >= client.right - grip;
+            const bool top    = at.y < grip;
+            const bool bottom = at.y >= client.bottom - grip;
+            if (top && left) return HTTOPLEFT;
+            if (top && right) return HTTOPRIGHT;
+            if (bottom && left) return HTBOTTOMLEFT;
+            if (bottom && right) return HTBOTTOMRIGHT;
+            if (left) return HTLEFT;
+            if (right) return HTRIGHT;
+            if (top) return HTTOP;
+            if (bottom) return HTBOTTOM;
+        }
+        if (ui.ready && at.y < px(TITLE_HEIGHT) && light_at(at.x, at.y) < 0)
+        {
+            return HTCAPTION;  // drag the window by its title bar
+        }
+        return HTCLIENT;
+    }
+    case WM_CTLCOLORSTATIC:  // the headers
+    {
+        const frame_palette& p = EXCEL_LOOK;
+        if (ui.chrome_brush == nullptr)
+        {
+            break;
+        }
+        const HWND header = reinterpret_cast<HWND>(l);
+        ::SetTextColor(reinterpret_cast<HDC>(w), ui.active->header == header ? p.text : p.dim);
+        ::SetBkColor(reinterpret_cast<HDC>(w), p.bar);
+        return reinterpret_cast<LRESULT>(ui.chrome_brush);
+    }
+    case WM_CTLCOLOREDIT:  // the search text, inside the box that the window draws
+    {
+        const frame_palette& p = EXCEL_LOOK;
+        if (ui.field_brush == nullptr)
+        {
+            break;
+        }
+        ::SetTextColor(reinterpret_cast<HDC>(w), p.text);
+        ::SetBkColor(reinterpret_cast<HDC>(w), p.field);
+        return reinterpret_cast<LRESULT>(ui.field_brush);
+    }
+    case WM_DRAWITEM:
+        if (w != 0 && ui.chrome_brush != nullptr)
+        {
+            draw_button(*reinterpret_cast<const DRAWITEMSTRUCT*>(l));
+            return TRUE;
+        }
+        break;
     case WM_GETMINMAXINFO:
-        reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(700), px(220)};
+        reinterpret_cast<MINMAXINFO*>(l)->ptMinTrackSize = {px(900), px(260)};
         return 0;
     case WM_CLOSE:
         ::ShowWindow(window, SW_HIDE);  // it goes on collecting
@@ -724,7 +1313,21 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
         case ID_ERROR:
         case ID_COLORS:
         case ID_ONLY:
-            apply(false);
+            if (HIWORD(w) == BN_CLICKED || HIWORD(w) == BN_DOUBLECLICKED)
+            {
+                ui.on[LOWORD(w)] = !ui.on[LOWORD(w)];
+                ::InvalidateRect(reinterpret_cast<HWND>(l), nullptr, FALSE);
+                apply(false);
+            }
+            return 0;
+        case ID_THEME:
+            if (HIWORD(w) == BN_CLICKED || HIWORD(w) == BN_DOUBLECLICKED)
+            {
+                ui.dark = !ui.dark;
+                save_look();
+                apply_look();
+                apply(false);  // the lines are drawn again, in the colors of the new look
+            }
             return 0;
         case ID_SEARCH:
             if (HIWORD(w) == EN_CHANGE && ui.ready)
@@ -785,7 +1388,7 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
             ::GetCursorPos(&at);
             ::ScreenToClient(window, &at);
             if (at.x >= ui.live_width && at.x < ui.live_width + px(SPLIT_WIDTH) &&
-                at.y >= px(TOOLBAR_HEIGHT))
+                at.y >= ui.chrome_h)
             {
                 ::SetCursor(::LoadCursorW(nullptr, MAKEINTRESOURCEW(32644)));  // left and right
                 return TRUE;
@@ -793,24 +1396,58 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
         }
         break;
     case WM_LBUTTONDOWN:
-        if (ui.file_open && static_cast<short>(LOWORD(l)) >= ui.live_width &&
-            static_cast<short>(LOWORD(l)) < ui.live_width + px(SPLIT_WIDTH))
+    {
+        const int x     = static_cast<short>(LOWORD(l));
+        const int y     = static_cast<short>(HIWORD(l));
+        const int light = light_at(x, y);
+        if (light >= 0)  // a traffic light is pressed; it acts when let go over itself
+        {
+            ui.light_press = light;
+            ::SetCapture(window);
+            ::InvalidateRect(window, nullptr, FALSE);
+        }
+        else if (ui.file_open && y >= ui.chrome_h && x >= ui.live_width &&
+                 x < ui.live_width + px(SPLIT_WIDTH))
         {
             ui.dragging = true;
             ::SetCapture(window);
         }
         return 0;
+    }
     case WM_MOUSEMOVE:
+    {
+        const int x = static_cast<short>(LOWORD(l));
+        const int y = static_cast<short>(HIWORD(l));
         if (ui.dragging)
         {
             RECT client{};
             ::GetClientRect(window, &client);
             if (client.right > 0)
             {
-                ui.ratio = std::clamp(
-                    static_cast<double>(static_cast<short>(LOWORD(l))) / client.right, 0.1, 0.9);
+                ui.ratio = std::clamp(static_cast<double>(x) / client.right, 0.1, 0.9);
                 layout();
             }
+        }
+        // The three lights show their signs while the pointer is on them.
+        const bool over = x >= px(6) && x < px(74) && std::abs(y - px(TITLE_HEIGHT) / 2) < px(11);
+        if (over != ui.lights_hover)
+        {
+            ui.lights_hover = over;
+            ::InvalidateRect(window, nullptr, FALSE);
+        }
+        if (over && !ui.tracking)
+        {
+            TRACKMOUSEEVENT track{sizeof track, TME_LEAVE, window, 0};
+            ui.tracking = ::TrackMouseEvent(&track) != FALSE;
+        }
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        ui.tracking = false;
+        if (ui.lights_hover)
+        {
+            ui.lights_hover = false;
+            ::InvalidateRect(window, nullptr, FALSE);
         }
         return 0;
     case WM_LBUTTONUP:
@@ -818,6 +1455,28 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
         {
             ui.dragging = false;
             ::ReleaseCapture();
+        }
+        if (ui.light_press >= 0)
+        {
+            const int pressed = ui.light_press;
+            ui.light_press    = -1;
+            ::ReleaseCapture();
+            ::InvalidateRect(window, nullptr, FALSE);
+            if (light_at(static_cast<short>(LOWORD(l)), static_cast<short>(HIWORD(l))) == pressed)
+            {
+                if (pressed == 0)
+                {
+                    ::ShowWindow(window, SW_HIDE);  // it goes on collecting
+                }
+                else if (pressed == 1)
+                {
+                    ::ShowWindow(window, SW_MINIMIZE);
+                }
+                else
+                {
+                    ::ShowWindow(window, ::IsZoomed(window) ? SW_RESTORE : SW_MAXIMIZE);
+                }
+            }
         }
         return 0;
     case WM_COPYDATA:
@@ -838,28 +1497,22 @@ LRESULT CALLBACK window_proc(HWND window, UINT message, WPARAM w, LPARAM l)
     return ::DefWindowProcW(window, message, w, l);
 }
 
-HWND make(HINSTANCE module,
-    const wchar_t*  type,
-    const wchar_t*  text,
-    DWORD           style,
-    int             x,
-    int             width,
-    int             id,
-    DWORD           extended = 0)
+// A control of the toolbar; `layout` puts it where it goes.
+HWND make(HINSTANCE module, const wchar_t* type, const wchar_t* text, DWORD style, int id)
 {
-    const HWND control = ::CreateWindowExW(extended,
+    const HWND control = ::CreateWindowExW(0,
         type,
         text,
         WS_CHILD | WS_VISIBLE | style,
-        px(x),
-        px(5),
-        px(width),
-        px(22),
+        0,
+        0,
+        0,
+        0,
         ui.window,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
         module,
         nullptr);
-    ::SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(::GetStockObject(DEFAULT_GUI_FONT)), FALSE);
+    ::SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(ui.gui), FALSE);
     return control;
 }
 
@@ -878,7 +1531,7 @@ HWND make_text(HINSTANCE module, HFONT mono, const HFONT gui, pane& p)
         module,
         nullptr);
     ::SendMessageW(p.header, WM_SETFONT, reinterpret_cast<WPARAM>(gui), FALSE);
-    p.edit = ::CreateWindowExW(WS_EX_CLIENTEDGE,
+    p.edit = ::CreateWindowExW(0,
         MSFTEDIT_CLASS,
         L"",
         WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL |
@@ -894,6 +1547,11 @@ HWND make_text(HINSTANCE module, HFONT mono, const HFONT gui, pane& p)
     ::SendMessageW(p.edit, EM_EXLIMITTEXT, 0, 4 * MAX_TEXT);
     ::SendMessageW(p.edit, EM_SETUNDOLIMIT, 0, 0);  // read only: nothing to undo, and it costs
     ::SendMessageW(p.edit, WM_SETFONT, reinterpret_cast<WPARAM>(mono), FALSE);
+    // Some air between the edge of the window and the text.
+    ::SendMessageW(p.edit,
+        EM_SETMARGINS,
+        EC_LEFTMARGIN | EC_RIGHTMARGIN,
+        MAKELONG(px(14), px(10)));
     return p.edit;
 }
 
@@ -903,10 +1561,15 @@ void run_window(HINSTANCE module, HANDLE ready)
     WNDCLASSW type{};
     type.lpfnWndProc   = window_proc;
     type.hInstance     = module;
+    type.style         = CS_HREDRAW | CS_VREDRAW;
     type.hCursor       = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // the arrow
-    type.hbrBackground = reinterpret_cast<HBRUSH>(static_cast<INT_PTR>(COLOR_BTNFACE + 1));
+    type.hbrBackground = nullptr;  // paint_window draws everything
     type.lpszClassName = WINDOW_CLASS;
     ::RegisterClassW(&type);
+
+    Gdiplus::GdiplusStartupInput startup;
+    ULONG_PTR                    gdiplus = 0;
+    Gdiplus::GdiplusStartup(&gdiplus, &startup, nullptr);
 
     if (const HDC screen_dc = ::GetDC(nullptr))
     {
@@ -915,12 +1578,40 @@ void run_window(HINSTANCE module, HANDLE ready)
     }
     RECT screen{};
     ::SystemParametersInfoW(SPI_GETWORKAREA, 0, &screen, 0);
-    const int width  = std::min(px(1000), static_cast<int>(screen.right - screen.left));
-    const int height = px(360);
-    ui.window        = ::CreateWindowExW(0,
+    const int width  = std::min(px(1100), static_cast<int>(screen.right - screen.left));
+    const int height = px(420);
+
+    ui.dark = initial_dark();
+    for (const int id : {ID_INFO, ID_WARN, ID_ERROR, ID_COLORS})
+    {
+        ui.on[id] = true;
+    }
+    const auto font = [](int size, int weight, const wchar_t* face, DWORD pitch)
+    {
+        return ::CreateFontW(-px(size),
+            0,
+            0,
+            0,
+            weight,
+            FALSE,
+            FALSE,
+            FALSE,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
+            pitch,
+            face);
+    };
+    ui.gui        = font(12, FW_NORMAL, L"Segoe UI", DEFAULT_PITCH);
+    ui.title_font = font(13, FW_SEMIBOLD, L"Segoe UI", DEFAULT_PITCH);
+    ui.symbols    = font(13, FW_NORMAL, L"Segoe UI Symbol", DEFAULT_PITCH);
+
+    // No frame of Windows: the title bar with its traffic lights is drawn by the window itself.
+    ui.window = ::CreateWindowExW(WS_EX_APPWINDOW,
         WINDOW_CLASS,
         L"XSigma log",
-        WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+        WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN,
         screen.right - width,
         screen.bottom - height,
         width,
@@ -929,27 +1620,32 @@ void run_window(HINSTANCE module, HANDLE ready)
         nullptr,
         module,
         nullptr);
+    const DWORD round = 2;  // DWMWCP_ROUND: the rounded corners of Windows 11, else ignored
+    ::DwmSetWindowAttribute(ui.window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round, sizeof round);
+    ::SetWindowPos(ui.window,
+        nullptr,
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 
     // The toolbar: what to show, what to look for, and a file to read beside the live log.
-    const HFONT gui = static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT));
-    const DWORD box = BS_AUTOCHECKBOX | WS_TABSTOP;
-    const DWORD tab = BS_PUSHBUTTON | WS_TABSTOP;
-    make(module, L"BUTTON", L"Info", box, 6, 52, ID_INFO);
-    make(module, L"BUTTON", L"Warn", box, 60, 58, ID_WARN);
-    make(module, L"BUTTON", L"Error", box, 120, 58, ID_ERROR);
-    make(module, L"BUTTON", L"Colors", box, 182, 62, ID_COLORS);
-    for (const int id : {ID_INFO, ID_WARN, ID_ERROR, ID_COLORS})
-    {
-        ::SendMessageW(::GetDlgItem(ui.window, id), BM_SETCHECK, BST_CHECKED, 0);
-    }
-    make(module, L"STATIC", L"Search:", SS_RIGHT | SS_CENTERIMAGE, 254, 46, 0);
-    ui.search = make(module, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, 304, 170, ID_SEARCH, WS_EX_CLIENTEDGE);
-    make(module, L"BUTTON", L"Prev", tab, 478, 40, ID_PREV);
-    make(module, L"BUTTON", L"Next", tab, 520, 40, ID_NEXT);
-    make(module, L"BUTTON", L"Only matches", box, 566, 100, ID_ONLY);
-    make(module, L"BUTTON", L"Open file...", tab, 686, 84, ID_OPEN);
-    ui.reload = make(module, L"BUTTON", L"Reload", tab, 774, 54, ID_RELOAD);
-    ui.close  = make(module, L"BUTTON", L"Close file", tab, 832, 76, ID_CLOSE);
+    const HFONT gui = ui.gui;
+    const DWORD tab = BS_OWNERDRAW | WS_TABSTOP;  // drawn by draw_button
+    make(module, L"BUTTON", L"Info", tab, ID_INFO);
+    make(module, L"BUTTON", L"Warn", tab, ID_WARN);
+    make(module, L"BUTTON", L"Error", tab, ID_ERROR);
+    make(module, L"BUTTON", L"Colors", tab, ID_COLORS);
+    ui.search = make(module, L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, ID_SEARCH);
+    ::SendMessageW(ui.search, 0x1501 /* EM_SETCUEBANNER */, TRUE, reinterpret_cast<LPARAM>(L"Search"));
+    make(module, L"BUTTON", L"Prev", tab, ID_PREV);
+    make(module, L"BUTTON", L"Next", tab, ID_NEXT);
+    make(module, L"BUTTON", L"Only matches", tab, ID_ONLY);
+    make(module, L"BUTTON", L"Open file...", tab, ID_OPEN);
+    ui.reload = make(module, L"BUTTON", L"Reload", tab, ID_RELOAD);
+    ui.close  = make(module, L"BUTTON", L"Close file", tab, ID_CLOSE);
+    make(module, L"BUTTON", L"Theme", tab, ID_THEME);  // white or black text displayer
 
     const HFONT mono = ::CreateFontW(-px(13),
         0,
@@ -968,7 +1664,8 @@ void run_window(HINSTANCE module, HANDLE ready)
     make_text(module, mono, gui, ui.live);
     make_text(module, mono, gui, ui.file);
     ui.live.title = L"Live log";
-    ui.ready      = true;
+    apply_look();
+    ui.ready = true;
     layout();
     update_headers();
     bring_up(ui.window);
@@ -998,6 +1695,7 @@ void run_window(HINSTANCE module, HANDLE ready)
             ::DispatchMessageW(&message);
         }
     }
+    Gdiplus::GdiplusShutdown(gdiplus);
 }
 
 // The window has a thread of its own, so it stays live while Excel calculates, and the
