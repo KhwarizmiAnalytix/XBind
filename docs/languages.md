@@ -85,6 +85,8 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
 - Loading an add-in opens a log window, one for each Excel. It shows, as they happen, what
   every add-in loaded, the reason of every `#VALUE!` and, for a library built with Logging,
   everything it logs. Closing it only hides it: `=<PREFIX>.SHOWLOG()` shows it again.
+- For a button instead of a formula, `tools/excel_ribbon/install.ps1 -Destination <folder>`
+  adds an XSigma tab to the ribbon for the current user (`-Uninstall` removes it).
 - After a `#VALUE!`, `=<PREFIX>.LASTERROR()` gives the reason. An error value in an argument is
   passed on.
 - An object belongs to the cell that made it and is replaced when that cell is calculated
