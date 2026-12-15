@@ -411,7 +411,7 @@ def _debugger() -> list[str] | None:
     """Stop at the first C++ throw, then print the Python and the C++ stack."""
     gdb, lldb = shutil.which("gdb"), shutil.which("lldb")
     if gdb:
-        steps = (
+        gdb_steps = (
             "set breakpoint pending on",
             "catch throw",
             "run",
@@ -422,16 +422,16 @@ def _debugger() -> list[str] | None:
             gdb,
             "--batch",
             "-nx",
-            *(a for s in steps for a in ("-ex", s)),
+            *(a for s in gdb_steps for a in ("-ex", s)),
             "--args",
         ]
     if lldb:
-        steps = ("breakpoint set -E c++", "run", "expr python_stack()", "bt")
+        lldb_steps = ("breakpoint set -E c++", "run", "expr python_stack()", "bt")
         return [
             lldb,
             "--batch",
             "--no-lldbinit",
-            *(a for s in steps for a in ("-o", s)),
+            *(a for s in lldb_steps for a in ("-o", s)),
             "--",
         ]
     return None

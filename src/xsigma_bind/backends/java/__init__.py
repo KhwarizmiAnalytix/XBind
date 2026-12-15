@@ -711,12 +711,12 @@ class _Java:
         simple = self.simple(cls.qualname)
         for group in groups.values():
             made, script = group.get("constructor"), group.get("script")
-            fn = made or script
-            assert fn is not None and fn.source is not None
-            names = [self.param_name(p, i) for i, p in enumerate(fn.params)]
+            first = made or script
+            assert first is not None and first.source is not None
+            names = [self.param_name(p, i) for i, p in enumerate(first.params)]
             params = ", ".join(
                 f"{self.jtype(p.type)} {n}"
-                for p, n in zip(fn.params, names, strict=True)
+                for p, n in zip(first.params, names, strict=True)
             )
             new = (
                 self.call(made, self.constant(made, handles), names, []) if made else []
@@ -741,9 +741,9 @@ class _Java:
                     "}",
                 ]
             doc = self.javadoc(
-                fn.source.doc,
+                first.source.doc,
                 "    ",
-                {p.name: n for p, n in zip(fn.params, names, strict=True)},
+                {p.name: n for p, n in zip(first.params, names, strict=True)},
             )
             out += [
                 "",
