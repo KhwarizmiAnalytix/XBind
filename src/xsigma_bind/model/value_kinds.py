@@ -76,6 +76,27 @@ def has_invalid(cls: Class) -> bool:
     )
 
 
+def accepts_date_serial(cls: Class) -> bool:
+    """A ymd type can provide its own Excel serial conversion, including time."""
+    return cls.value_kind == "ymd" and any(
+        c.access == "public" and len(c.params) == 1 and c.params[0].type.cpp == "double"
+        for c in cls.constructors
+    )
+
+
+def accepts_date_text(cls: Class) -> bool:
+    """Only use a public date parser that can be called without a reference date."""
+    return cls.value_kind == "ymd" and any(
+        m.name == "from_string"
+        and m.kind == "static"
+        and m.access == "public"
+        and m.returns.base_cpp == cls.qualname
+        and len(_required_params(m)) == 1
+        and _is_text(m.params[0].type)
+        for m in cls.methods
+    )
+
+
 @dataclass(frozen=True)
 class ValueKind:
     name: str

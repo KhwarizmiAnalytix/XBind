@@ -24,6 +24,13 @@ def raises(error: type[BaseException], text: str, call: Callable[[], Any]) -> No
         raise AssertionError(f"expected {error.__name__}: {text}")
 
 
+def check_date_inputs() -> None:
+    assert c.event_day(12.75) == 12.75
+    assert c.event_day("01Jan1900") == 1
+    raises(ValueError, "expected January 1900", lambda: c.event_day(32.0))
+    raises(ValueError, "invalid event date", lambda: c.event_day("bad"))
+
+
 def check_null() -> None:  # M1
     raises(TypeError, "incompatible function arguments", lambda: c.price(None))
     raises(

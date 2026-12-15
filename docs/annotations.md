@@ -108,9 +108,14 @@ other exception becomes the nearest one in the table of [languages.md](languages
 | `string` | `T()`, `static T from_string(std::string_view or const std::string&)`, `std::string to_string()` | `str` |
 | `real` | `T()`, `T(double)`, `double value()` | `float` |
 
-`ymd` refuses a `datetime.datetime` argument (`TypeError`), because its time would be lost;
-pass `x.date()`. In Python it also accepts a number, as an Excel date. If the C++ class has an `hour()`, the build warns that a time of day is
-dropped when C++ returns the value.
+For `ymd` inputs, Python and Excel pass numeric serials to a public `T(double)`
+constructor when available, preserving fractional days for the constructor.
+Otherwise the generator requires a whole-day Excel serial. If the class exposes
+a public static `from_string` returning `T` that takes a string or string view
+and only optional trailing arguments, both bindings also accept date text.
+Python accepts `datetime.date` and rejects `datetime.datetime` (`TypeError`).
+Use `x.date()` to pass just the day. The build warns if the class has an `hour()`
+because date results omit the time of day.
 
 If the class also has `bool invalid() const`, an invalid value maps to `None`. Missing
 members fail the build and are listed. Plugins can add kinds through

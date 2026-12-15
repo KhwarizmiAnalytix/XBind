@@ -30,6 +30,13 @@ def fails(message: str, name: str, *args: Any) -> None:
     assert message in error, error
 
 
+def check_date_inputs() -> None:
+    assert call("EVENT_DAY", 12.75) == 12.75
+    assert call("EVENT_DAY", "01Jan1900") == 1
+    fails("expected January 1900", "EVENT_DAY", 32.0)
+    fails("invalid event date", "EVENT_DAY", "bad")
+
+
 def check_objects() -> None:  # M1, W7, S2
     fails("c: a value is missing", "PRICE", None)
     assert call("PRICE_OR_ZERO", None) == 0
@@ -61,6 +68,6 @@ def check_members() -> None:  # W1 to W4, W6, B1, B2, B4, W9
 
 
 if __name__ == "__main__":
-    for check in (check_objects, check_members):
+    for check in (check_date_inputs, check_objects, check_members):
         check()
         print(f"ok {check.__name__}")

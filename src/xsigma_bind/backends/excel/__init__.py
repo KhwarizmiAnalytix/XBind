@@ -31,7 +31,11 @@ from xsigma_bind.model import naming
 from xsigma_bind.model.api import Class, Module, Param, TypeIndex, TypeRef
 from xsigma_bind.model.excel import ExcelFunction, plan_excel
 from xsigma_bind.model.lowering import assigned_type
-from xsigma_bind.model.value_kinds import has_invalid
+from xsigma_bind.model.value_kinds import (
+    accepts_date_serial,
+    accepts_date_text,
+    has_invalid,
+)
 from xsigma_bind.plugins import value_kinds
 
 RUNTIME = Path(__file__).parent / "runtime"
@@ -64,6 +68,20 @@ class _Writer:
         }[kind.wire]
         wire = {"date": "int", "string": "std::string", "double": "double"}[kind.wire]
         none = has_invalid(cls)
+        read = []
+        if accepts_date_text(cls):
+            read.append(
+                f"        if ((v[0].type & TYPE_BITS) == TEXT) {{ return {q}::from_string(to_text(v[0])); }}"
+            )
+        if accepts_date_serial(cls):
+            read.append(f"        return {q}(to_number(v[0]));")
+        else:
+            read.extend(
+                [
+                    f"        const {wire} x = {take};",
+                    f"        return {kind.unpack(q, 'x')};",
+                ]
+            )
         return [
             "template <>",
             f"struct convert<{q}>",
@@ -77,8 +95,7 @@ class _Writer:
                 else []
             ),
             "        one_value(v);",
-            f"        const {wire} x = {take};",
-            f"        return {kind.unpack(q, 'x')};",
+            *read,
             "    }",
             f"    static output write(const {q}& v)",
             "    {",

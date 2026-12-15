@@ -53,7 +53,11 @@ from xsigma_bind.model.lowering import (
     selected,
 )
 from xsigma_bind.model.registry import registrations
-from xsigma_bind.model.value_kinds import has_invalid
+from xsigma_bind.model.value_kinds import (
+    accepts_date_serial,
+    accepts_date_text,
+    has_invalid,
+)
 
 TEMPLATES = Path(__file__).parent / "templates"
 RUNTIME = Path(__file__).parent / "runtime" / "xsigma_bind_runtime.h"
@@ -135,6 +139,23 @@ class _Caster:
     argument_hint: str = ""
 
 
+# Fallback for date classes that expose only civil fields.
+_EXCEL_DAY = (
+    "    if (!(x >= 1 && x < 2958466) || x == 60 || x != std::floor(x))\n"
+    "    {\n"
+    "        throw value_error(str(src).cast<std::string>() +\n"
+    '            " is not an Excel date: expected a whole number from 1 (1900-01-01) to "\n'
+    '            "2958465 (9999-12-31), except 60");\n'
+    "    }\n"
+    "    const std::chrono::year_month_day d{\n"
+    "        std::chrono::sys_days{std::chrono::year{1899} / 12 / 31} +\n"
+    "        std::chrono::days{static_cast<int>(x) - (x > 60 ? 1 : 0)}};\n"
+    "    const int v = static_cast<int>(d.year()) * 10000 +\n"
+    "                  static_cast<int>(static_cast<unsigned>(d.month())) * 100 +\n"
+    "                  static_cast<int>(static_cast<unsigned>(d.day()));\n"
+    "    value = {value};\n"
+)
+
 _CASTERS = {
     "date": _Caster(
         type_hint="datetime.date",
@@ -149,19 +170,7 @@ _CASTERS = {
             "    if (!convert) { return false; }\n"
             "    const double x = PyFloat_AsDouble(src.ptr());\n"
             "    if (x == -1.0 && PyErr_Occurred()) { throw error_already_set(); }\n"
-            "    if (!(x >= 1 && x < 2958466) || x == 60 || x != std::floor(x))\n"
-            "    {\n"
-            "        throw value_error(str(src).cast<std::string>() +\n"
-            '            " is not an Excel date: expected a whole number from 1 (1900-01-01) to "\n'
-            '            "2958465 (9999-12-31), except 60");\n'
-            "    }\n"
-            "    const std::chrono::year_month_day d{\n"
-            "        std::chrono::sys_days{std::chrono::year{1899} / 12 / 31} +\n"
-            "        std::chrono::days{static_cast<int>(x) - (x > 60 ? 1 : 0)}};\n"
-            "    const int v = static_cast<int>(d.year()) * 10000 +\n"
-            "                  static_cast<int>(static_cast<unsigned>(d.month())) * 100 +\n"
-            "                  static_cast<int>(static_cast<unsigned>(d.day()));\n"
-            "    value = {value};\n"
+            "{serial_load}"
             "    return true;\n"
             "}\n"
             "if (!PyDateTimeAPI || !PyDate_Check(src.ptr())) { PyErr_Clear(); return false; }\n"
@@ -870,13 +879,34 @@ class _Generator:
                 nullable = has_invalid(cls)
                 none_hint = " | None" if nullable else ""
                 hint = f'const_name("{caster.type_hint}{none_hint}")'
-                if caster.argument_hint:
+                argument_hint = caster.argument_hint
+                if accepts_date_text(cls):
+                    argument_hint += " | str"
+                if argument_hint:
                     hint = (
-                        f'io_name("{caster.argument_hint}{none_hint}", '
+                        f'io_name("{argument_hint}{none_hint}", '
                         f'"{caster.type_hint}{none_hint}")'
                     )
                 t = cls.qualname
-                load = caster.load.replace("{value}", kind.unpack(t, "v"))
+                load = caster.load
+                if kind.wire == "date":
+                    serial_load = (
+                        f"    value = {t}(x);\n"
+                        if accepts_date_serial(cls)
+                        else _EXCEL_DAY
+                    )
+                    load = load.replace("{serial_load}", serial_load)
+                    if accepts_date_text(cls):
+                        # Give exact string overloads priority in pybind11's first pass.
+                        load = (
+                            "if (convert && PyUnicode_Check(src.ptr()))\n"
+                            "{\n"
+                            f"    try {{ value = {t}::from_string(src.cast<std::string>()); }}\n"
+                            "    catch (const std::runtime_error& e) { throw value_error(e.what()); }\n"
+                            "    return true;\n"
+                            "}\n"
+                        ) + load
+                load = load.replace("{value}", kind.unpack(t, "v"))
                 cast = caster.cast.replace("{wire}", kind.pack("src"))
                 none_load = (
                     f"if (src.is_none()) {{ value = {t}(); return true; }}\n"

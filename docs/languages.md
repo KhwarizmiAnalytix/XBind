@@ -8,7 +8,7 @@ What an annotated C++ API looks like to the people who use it. How to annotate i
 | `bool`, integers, `double` | `bool`, `int`, `float` | `boolean`, `int` or `long`, `double` | `TRUE`/`FALSE`, number |
 | `std::string` | `str` | `String` | text |
 | enum | `enum.Enum` | `enum` | name of the value, in any case |
-| `VALUE(ymd)` | `datetime.date`; also takes an Excel date number | `LocalDate` | date (a number; format the cell) |
+| `VALUE(ymd)` | `datetime.date`, also accepts Excel serials and text when supported | `LocalDate` | date serial, also accepts text when supported |
 | `VALUE(string)`, `VALUE(real)` | `str`, `float` | `String`, `double` | text, number |
 | other exposed class | class | class | text such as `circle:k3x9q0-7` |
 | `std::optional<T>`, or a `VALUE` with `invalid()` | `None` when empty | `null` when empty | empty cell in, `#N/A` out |
@@ -30,13 +30,15 @@ What an annotated C++ API looks like to the people who use it. How to annotate i
 ```python
 DayCountFraction("ACT/360").fraction(date(2026, 1, 15), date(2026, 7, 15))
 BusinessDayConvention("FOLLOWING,GBLO").roll(46037, "3M")       # 46037: 2026-01-15 in Excel
+BusinessDayConvention("IMM").roll("2026-12-25", "3M")
 ```
 
 - A class whose static `from_string` returns an object of that class can be constructed from the
   text. Further parameters need a default: `DayCountFraction("BUS/252", calendar)`.
 - Where a date is expected, a number is an Excel date (1900 date system), as in the Excel add-in.
-  Dates are always returned as `datetime.date`. A number with a time of day (`46037.5`), or that
-  Excel has no date for, is a `ValueError`. `datetime.datetime` is a `TypeError`.
+  Types with a `T(double)` constructor handle fractional days themselves. Other types
+  require a valid whole-day serial. Types with a compatible `T::from_string` also accept
+  text. Dates come back as `datetime.date`. Passing `datetime.datetime` raises `TypeError`.
 - Changing an object that C++ returned as `const` is a `TypeError`. An object that C++ lent to an
   override raises `ReferenceError` when it is used after the call.
 - Importing a package checks that the packages it uses were built from the same headers, by the
@@ -98,7 +100,8 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
   another object.
 - Functions that only change an object are left out, because Excel would not know to
   calculate the cells that use it again.
-- Dates follow the 1900 date system. A date with a time of day is refused.
+- Dates use the same serial and text conversions as Python. Format the result cell
+  as a date to display the returned calendar day.
 - Each add-in has its own objects: one made by one add-in cannot be used by another.
 - Excel for Windows only, 64-bit or 32-bit. Many companies block add-ins that are not signed.
 
