@@ -50,9 +50,9 @@ jobs:
       - name: Show libclang
         run: xsigma-bind info
       - name: Lint
-        run: ruff check src tests
+        run: ruff check src Testing/Python
       - name: Type check
-        run: python -m mypy --config-file mypy-strict.ini src tests --exclude '^tests/(fixtures|golden|e2e)/'
+        run: python -m mypy --config-file mypy-strict.ini src Testing/Python --exclude '^Testing/Python/(fixtures|golden|e2e)/'
       # Includes the end-to-end tests: the Python module, the interpreter for debugging
       # (demopython) with a debugger attached, Java, C and Excel.
       - name: Tests
@@ -88,7 +88,7 @@ jobs:
         run: python -m pip install -e .
       - name: Configure
         run: >-
-          cmake -S tests/e2e/excel_only -B build-excel -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S Testing/Python/e2e/excel_only -B build-excel -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=cl -DPython3_EXECUTABLE="$env:pythonLocation\python.exe"
           -DXsigmaBind_DIR="$(xsigma-bind cmake-dir)"
       - name: Build

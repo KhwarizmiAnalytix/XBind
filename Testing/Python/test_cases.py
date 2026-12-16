@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 """How the front-end reads C++ that is easy to get wrong (the findings of
-docs/design-review-2026-12-12.md). tests/e2e/check_cases*.py call the same headers."""
+docs/design-review-2026-12-12.md). Testing/Python/e2e/check_cases*.py call the same headers."""
 
 from __future__ import annotations
 

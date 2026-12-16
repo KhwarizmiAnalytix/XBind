@@ -34,7 +34,7 @@ print("ok")
 def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Both packages, built one after the other in directories that no longer exist."""
     root = tmp_path_factory.mktemp("shared")
-    source, site = ROOT / "tests" / "e2e" / "shared", root / "site"
+    source, site = ROOT / "Testing" / "Python" / "e2e" / "shared", root / "site"
     languages = "python;capi" + (";java" if java_home() else "")
     for part in ("demo", "second"):
         build = root / part

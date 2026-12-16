@@ -16,7 +16,7 @@ status and deviations are in `README.md` and `docs/decisions/`.
   fixed C function changes.
 - Never rely on `dynamic_cast` or `typeid` addresses for objects of another module: each has its
   own copy of a statically linked class. Test such code in a Release build.
-- New validation rules need a fixture in `tests/fixtures/invalid/` and a test that checks
+- New validation rules need a fixture in `Testing/Python/fixtures/invalid/` and a test that checks
   the message (`file:line`, the problem and the fix).
 - Fixture C++ follows the fleet rules: enums use `int` and `UPPER_SNAKE_CASE`
   enumerators; data members end with `_`.
@@ -24,7 +24,21 @@ status and deviations are in `README.md` and `docs/decisions/`.
 - `mypy-strict.ini` is managed by the shared lint policy; don't edit it. Generated code and
   fixtures are excluded on the command line instead.
 - Before reporting: `python -m pytest`,
-  `python -m mypy --config-file mypy-strict.ini src tests --exclude '^tests/(fixtures|golden|e2e)/'`,
-  `ruff check src tests`. Report which commands ran and anything skipped (the e2e test
+  `python -m mypy --config-file mypy-strict.ini src Testing/Python --exclude '^Testing/Python/(fixtures|golden|e2e)/'`,
+  `ruff check src Testing/Python`. Report which commands ran and anything skipped (the e2e test
   skips without CMake/Ninja/pybind11, its Java part without a JDK, and its debugger part
   without gdb or lldb; `XSIGMA_BIND_NO_SKIP=1` makes a skip fail, as in CI).
+
+## Test layout
+
+- `Testing/` is the single folder for all tests: no `tests/`, `test/` or `bindings/tests/`
+  anywhere else.
+- One subfolder per kind of test: `Testing/Cxx` (C++), `Testing/Python`, `Testing/Java`,
+  `Testing/Excel`. Support folders stay beside them (`tools` keeps the manual test scripts that libraries reuse).
+- New tests go into the matching subfolder. Tests found elsewhere are moved there, together
+  with every path that names them (CMake, Bazel, pytest, lint, CI, scripts and docs).
+- XsigmaBind's own tests are in `Testing/Python` (`fixtures`, `golden`, `e2e` below it).
+- `xsigma_add_binding_tests()` reads the same layout in the libraries that use XsigmaBind:
+  `Testing/Python/test_*.py`, `Testing/Java/<Name>Check.java`, `Testing/Excel/check_*.py` and
+  `Testing/Excel/spreadsheets/*.xlsx`. Keep that function, this list and the libraries'
+  AGENTS.md in step.

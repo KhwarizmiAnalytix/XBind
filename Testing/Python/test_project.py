@@ -155,7 +155,7 @@ def test_config_mistakes_are_reported(repo: Path) -> None:
 
 
 def test_macro_block_matches_the_reference() -> None:
-    reference = (FIXTURES.parents[1] / "docs" / "annotations.md").read_text(
+    reference = (FIXTURES.parents[2] / "docs" / "annotations.md").read_text(
         encoding="utf-8"
     )
     words = [" ".join(line.split()) for line in reference.splitlines()]

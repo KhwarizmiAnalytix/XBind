@@ -54,6 +54,11 @@
 # xsigma_add_bindings, in the same directory or below. It uses the standard
 # library and the installed packages of Python3_EXECUTABLE, needs a shared
 # libpython (without one it warns and adds no target) and is not installed.
+#
+# xsigma_add_binding_tests(<target> [DIRECTORY <dir>])
+#
+# Adds the tests in <dir>/Python, <dir>/Java and <dir>/Excel (default:
+# Testing) to ctest, for each language of <target> built. See the function.
 
 include_guard(GLOBAL)
 
@@ -462,6 +467,8 @@ function(xsigma_add_bindings target)
     if(_lang STREQUAL "python")
       _xsigma_bind_python(${target})
       set(${target}_PYTHON_DIR "${_python_dir}" PARENT_SCOPE)
+      # For xsigma_add_binding_tests: every package of this build.
+      set_property(GLOBAL APPEND PROPERTY XSIGMA_BIND_PYTHON_DIRS "${_python_dir}")
     elseif(_lang STREQUAL "capi")
       if(NOT TARGET ${target}_capi)
         _xsigma_bind_capi(${target})
@@ -470,6 +477,9 @@ function(xsigma_add_bindings target)
     elseif(_lang STREQUAL "java")
       _xsigma_bind_java(${target})
       set(${target}_JAR "${_jar}" PARENT_SCOPE)
+      set_property(GLOBAL PROPERTY XSIGMA_BIND_${target}_CLASSPATH "${_jar}"
+                                                                   ${XSB_IMPORT_JARS}
+      )
       set(${target}_CAPI_DIR "${_capi_dir}" PARENT_SCOPE)
     elseif(_lang STREQUAL "excel")
       _xsigma_bind_excel(${target})
@@ -533,7 +543,8 @@ macro(_xsigma_bind_generate _language _out)
     OUTPUT ${_outputs}
     COMMAND ${_xsb} generate --model "${_api_json}" --lang ${_language} --out
             "${_out}" ${_import_args} ${_ext_args} ${_tmpl_args}
-    DEPENDS "${_api_json}" ${_ext_files} ${_generator_sources}
+    # Generated modules embed imported API hashes even when their own model is unchanged.
+    DEPENDS "${_api_json}" ${_imports} ${_ext_files} ${_generator_sources}
     COMMENT "XsigmaBind: generating ${_language} bindings for ${XSB_MODULE}"
     VERBATIM COMMAND_EXPAND_LISTS
   )
@@ -608,12 +619,18 @@ macro(_xsigma_bind_java target)
          "${XSB_EXTENSIONS_DIR}/java/*.java"
     )
   endif()
+  # The class path goes in an argument file: on Windows it holds ";", which
+  # COMMAND_EXPAND_LISTS would split into several arguments.
   set(_classpath)
   if(XSB_IMPORT_JARS)
-    set(_classpath
-        -cp
-        "$<JOIN:${XSB_IMPORT_JARS},$<IF:$<PLATFORM_ID:Windows>,$<SEMICOLON>,:>>"
-    )
+    if(CMAKE_HOST_WIN32)
+      set(_cp "${XSB_IMPORT_JARS}")
+    else()
+      string(REPLACE ";" ":" _cp "${XSB_IMPORT_JARS}")
+    endif()
+    set(_cp_file "${XSB_OUTPUT_DIR}/native-$<CONFIG>/${_module_id}_classpath.txt")
+    file(GENERATE OUTPUT "${_cp_file}" CONTENT "-cp\n\"${_cp}\"\n")
+    set(_classpath "@${_cp_file}")
   endif()
   # Same names as Library.platform() in the Java runtime.
   set(_arch "${CMAKE_SYSTEM_PROCESSOR}")
@@ -916,4 +933,192 @@ ${_home}"
     )
   endif()
   message("  Python interpreter  : ${name}")
+endfunction()
+
+# xsigma_add_binding_tests(<target> [DIRECTORY <dir>])
+#
+# Adds the tests of the bindings of <target> to ctest, so that they run with the
+# C++ tests: one test per file found in <dir> (default:
+# ${CMAKE_CURRENT_SOURCE_DIR}/Testing) for each language built. Call it after
+# xsigma_add_bindings, in the same directory. Labels: bindings, and the language.
+#
+#   <dir>/Python/test_*.py         pytest <dir>/Python: <target>.bindings.python.
+#                                  PYTHONPATH holds every package of this build;
+#                                  XSIGMA_BIND_TESTING=1 (a module that does not
+#                                  import must fail the test, not skip it).
+#   <dir>/Java/*.java              compiled with the build, against the jars;
+#                                  each <Name>Check.java runs as
+#                                  <target>.bindings.java.<Name>Check.
+#   <dir>/Excel/check_*.py         python <script> <add-in> <folder of its DLLs>
+#                                  on the mock Excel host, whose folder is in
+#                                  XSIGMA_BIND_MOCK_EXCEL_DIR (Windows):
+#                                  <target>.bindings.excel.<script>.
+#   <dir>/Excel/spreadsheets/*.xlsx  each workbook's "Tests" sheet in the
+#                                  installed Excel: <target>.bindings.excel_app.
+#                                  Windows, 64-bit, static <target>, and
+#                                  XSIGMA_BIND_TEST_EXCEL_APP (default ON).
+#
+# The mock host and the spreadsheet runner are files of the XsigmaBind checkout
+# (an editable install). Without them those tests are not added, with a warning.
+function(xsigma_add_binding_tests target)
+  cmake_parse_arguments(XSB "" "DIRECTORY" "" ${ARGN})
+  if(NOT XSB_DIRECTORY)
+    set(XSB_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Testing")
+  endif()
+  if(CMAKE_VERSION VERSION_LESS 3.22)
+    message(WARNING "xsigma_add_binding_tests(${target}) needs CMake 3.22")
+    return()
+  endif()
+  if(NOT Python3_EXECUTABLE)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  endif()
+  get_filename_component(_checkout "${_XSIGMA_BIND_PACKAGE_DIR}/../.." ABSOLUTE)
+  get_target_property(_type ${target} TYPE)
+
+  file(GLOB _python_tests "${XSB_DIRECTORY}/Python/test_*.py")
+  if(_python_tests AND ${target}_PYTHON_DIR)
+    set(_name ${target}.bindings.python)
+    add_test(
+      NAME ${_name}
+      COMMAND "${Python3_EXECUTABLE}" -m pytest -q -p no:cacheprovider
+              "${XSB_DIRECTORY}/Python"
+      WORKING_DIRECTORY "${XSB_DIRECTORY}/Python"
+    )
+    get_property(_dirs GLOBAL PROPERTY XSIGMA_BIND_PYTHON_DIRS)
+    set(_path)
+    foreach(_dir IN LISTS _dirs)
+      list(APPEND _path "PYTHONPATH=path_list_prepend:${_dir}")
+    endforeach()
+    set_tests_properties(
+      ${_name} PROPERTIES ENVIRONMENT "XSIGMA_BIND_TESTING=1"
+                          ENVIRONMENT_MODIFICATION "${_path}"
+                          LABELS "bindings;python"
+    )
+  endif()
+
+  file(GLOB _java_sources "${XSB_DIRECTORY}/Java/*.java")
+  if(_java_sources AND ${target}_JAR)
+    find_package(Java 21 REQUIRED COMPONENTS Runtime Development)
+    set(_javac_args)
+    set(_java_args --enable-native-access=ALL-UNNAMED)
+    if(Java_VERSION_MAJOR EQUAL 21) # java.lang.foreign is a preview in 21
+      set(_javac_args --release 21 --enable-preview)
+      list(APPEND _java_args --enable-preview)
+    endif()
+    get_property(_jars GLOBAL PROPERTY XSIGMA_BIND_${target}_CLASSPATH)
+    set(_classes "${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind_tests/java")
+    if(CMAKE_HOST_WIN32)
+      set(_cp "${_jars}")
+    else()
+      string(REPLACE ";" ":" _cp "${_jars}")
+    endif()
+    # Argument files: a Windows class path holds ";". The jars' paths may hold
+    # $<CONFIG>.
+    set(_javac_file "${_classes}-javac-$<CONFIG>.txt")
+    set(_java_file "${_classes}-java-$<CONFIG>.txt")
+    file(GENERATE OUTPUT "${_javac_file}" CONTENT "-cp\n\"${_cp}\"\n")
+    if(CMAKE_HOST_WIN32)
+      file(GENERATE OUTPUT "${_java_file}" CONTENT "-cp\n\"${_cp};${_classes}\"\n")
+    else()
+      file(GENERATE OUTPUT "${_java_file}" CONTENT "-cp\n\"${_cp}:${_classes}\"\n")
+    endif()
+    add_custom_command(
+      OUTPUT "${_classes}/stamp.txt"
+      COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_classes}"
+      COMMAND "${Java_JAVAC_EXECUTABLE}" ${_javac_args} -encoding UTF-8
+              "@${_javac_file}" -d "${_classes}" ${_java_sources}
+      COMMAND "${CMAKE_COMMAND}" -E touch "${_classes}/stamp.txt"
+      DEPENDS ${_java_sources} ${_jars} ${target}_java "${_javac_file}"
+      COMMENT "XsigmaBind: compiling the Java tests of ${target}"
+      VERBATIM
+    )
+    add_custom_target(${target}_java_tests ALL DEPENDS "${_classes}/stamp.txt")
+    foreach(_source IN LISTS _java_sources)
+      get_filename_component(_class "${_source}" NAME_WE)
+      if(_class MATCHES "Check$")
+        add_test(
+          NAME ${target}.bindings.java.${_class}
+          COMMAND "${Java_JAVA_EXECUTABLE}" ${_java_args} "@${_java_file}"
+                  ${_class}
+        )
+        set_tests_properties(
+          ${target}.bindings.java.${_class} PROPERTIES LABELS "bindings;java"
+        )
+      endif()
+    endforeach()
+  endif()
+
+  if(NOT WIN32 OR NOT ${target}_XLL)
+    return()
+  endif()
+  file(GLOB _excel_checks "${XSB_DIRECTORY}/Excel/check_*.py")
+  set(_mock "${_checkout}/Testing/Python/e2e")
+  if(_excel_checks AND NOT EXISTS "${_mock}/mock_excel.py")
+    message(
+      WARNING
+        "xsigma_add_binding_tests(${target}): ${_mock}/mock_excel.py not found, "
+        "so the Excel add-in is not tested. Install XsigmaBind editable "
+        "(pip install -e <XSigmaBind>[build])."
+    )
+    set(_excel_checks)
+  endif()
+  # The libraries a shared build of the add-in loads, gathered in one folder: they
+  # are built in several (here Logging's is not beside the library's).
+  set(_dll_dir "$<TARGET_FILE_DIR:${target}_excel>")
+  if(_excel_checks AND _type STREQUAL "SHARED_LIBRARY")
+    set(_dll_dir "${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind_tests/excel_dlls")
+    add_custom_command(
+      TARGET ${target}_excel
+      POST_BUILD
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${_dll_dir}"
+      COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+              "$<TARGET_RUNTIME_DLLS:${target}_excel>" "${_dll_dir}"
+      COMMAND_EXPAND_LISTS VERBATIM
+    )
+  endif()
+  foreach(_check IN LISTS _excel_checks)
+    get_filename_component(_script "${_check}" NAME_WE)
+    set(_name ${target}.bindings.excel.${_script})
+    add_test(NAME ${_name} COMMAND "${Python3_EXECUTABLE}" "${_check}"
+                                   "${${target}_XLL}" "${_dll_dir}"
+    )
+    set_tests_properties(
+      ${_name} PROPERTIES ENVIRONMENT "XSIGMA_BIND_MOCK_EXCEL_DIR=${_mock}"
+                          LABELS "bindings;excel"
+    )
+  endforeach()
+
+  # Excel loads an add-in that is a single file only: a static build. COM
+  # starts the 64-bit Excel when both are installed.
+  option(XSIGMA_BIND_TEST_EXCEL_APP
+         "Test the Excel add-ins in the installed Excel too (starts Excel)" ON
+  )
+  file(GLOB _spreadsheets "${XSB_DIRECTORY}/Excel/spreadsheets/*.xlsx")
+  set(_runner "${_checkout}/tools/excel_spreadsheets/run_spreadsheets.ps1")
+  set(_excel_app)
+  if(_spreadsheets
+     AND XSIGMA_BIND_TEST_EXCEL_APP
+     AND _type STREQUAL "STATIC_LIBRARY"
+     AND CMAKE_SIZEOF_VOID_P EQUAL 8
+     AND EXISTS "${_runner}"
+     AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.24
+  )
+    cmake_host_system_information(
+      RESULT _excel_app QUERY WINDOWS_REGISTRY "HKCR/Excel.Application/CurVer"
+      ERROR_VARIABLE _no_excel
+    )
+  endif()
+  find_program(XSIGMA_BIND_POWERSHELL NAMES powershell pwsh)
+  if(_excel_app AND XSIGMA_BIND_POWERSHELL)
+    set(_name ${target}.bindings.excel_app)
+    add_test(
+      NAME ${_name}
+      COMMAND "${XSIGMA_BIND_POWERSHELL}" -NoProfile -ExecutionPolicy Bypass
+              -File "${_runner}" -Xll "${${target}_XLL}" -Folder
+              "${XSB_DIRECTORY}/Excel/spreadsheets"
+    )
+    set_tests_properties(
+      ${_name} PROPERTIES LABELS "bindings;excel" RUN_SERIAL ON TIMEOUT 600
+    )
+  endif()
 endfunction()

@@ -102,7 +102,7 @@ def run_cmake(
 def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
     build = tmp_path_factory.mktemp("e2e")
     run_cmake(
-        ROOT / "tests" / "e2e",
+        ROOT / "Testing" / "Python" / "e2e",
         build,
         "Ninja",
         ("",),
@@ -114,7 +114,7 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def _run(build: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "PYTHONPATH": str(build / "xsigma_bind" / "python")}
     return subprocess.run(
-        [sys.executable, str(ROOT / "tests" / "e2e" / "check_demo.py"), *args],
+        [sys.executable, str(ROOT / "Testing" / "Python" / "e2e" / "check_demo.py"), *args],
         env=env,
         capture_output=True,
         text=True,
@@ -141,7 +141,7 @@ def _library(directory: Path) -> str:
 
 def _check(script: str, *args: str, **env: str) -> None:
     proc = subprocess.run(
-        [sys.executable, str(ROOT / "tests" / "e2e" / script), *args],
+        [sys.executable, str(ROOT / "Testing" / "Python" / "e2e" / script), *args],
         env={**os.environ, **env},
         capture_output=True,
         text=True,
@@ -171,7 +171,7 @@ def test_c_abi_behaves(built: Path) -> None:
     proc = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "tests" / "e2e" / "check_capi.py"),
+            str(ROOT / "Testing" / "Python" / "e2e" / "check_capi.py"),
             _library(built / "xsigma_bind" / "capi"),
             _library(built / "second" / "capi"),
         ],
@@ -187,7 +187,7 @@ def test_excel_add_in_behaves(built: Path) -> None:
     proc = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "tests" / "e2e" / "check_excel.py"),
+            str(ROOT / "Testing" / "Python" / "e2e" / "check_excel.py"),
             str(built / "xsigma_bind" / "excel" / "demo.xll"),
             str(built / "second" / "excel" / "second.xll"),
         ],
@@ -214,7 +214,7 @@ def _java(program: str, libraries: list[Path], tmp_path: Path, *args: str) -> No
             os.pathsep.join(jars),
             "-d",
             str(tmp_path),
-            str(ROOT / "tests" / "e2e" / f"{program}.java"),
+            str(ROOT / "Testing" / "Python" / "e2e" / f"{program}.java"),
         ],
         capture_output=True,
         text=True,
@@ -331,7 +331,7 @@ def _interpreter(
 
 
 def test_interpreter_runs_scripts(built: Path) -> None:
-    proc = _interpreter(built, str(ROOT / "tests" / "e2e" / "check_demo.py"))
+    proc = _interpreter(built, str(ROOT / "Testing" / "Python" / "e2e" / "check_demo.py"))
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
@@ -375,7 +375,7 @@ def header_only(tmp_path_factory: pytest.TempPathFactory) -> Path:
     and Debug and Release modules side by side."""
     build = tmp_path_factory.mktemp("header only")  # and a space in the path
     run_cmake(
-        ROOT / "tests" / "e2e" / "header_only",
+        ROOT / "Testing" / "Python" / "e2e" / "header_only",
         build,
         "Ninja Multi-Config",
         ("Debug", "Release"),
@@ -453,7 +453,7 @@ def test_debugger_stops_where_the_library_throws(
         "call_library()\n",
         encoding="utf-8",
     )
-    header = ROOT / "tests" / "e2e" / "header_only" / "include" / "hdr" / "hdr.h"
+    header = ROOT / "Testing" / "Python" / "e2e" / "header_only" / "include" / "hdr" / "hdr.h"
     line = 1 + next(
         i
         for i, text in enumerate(header.read_text(encoding="utf-8").splitlines())

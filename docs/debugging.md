@@ -10,7 +10,7 @@ cmake -S bindings -B build-debug -DCMAKE_BUILD_TYPE=Debug -DBINDINGS_LANGUAGES=p
 cmake --build build-debug --target datetimepython
 
 build-debug/datetimepython script.py            # same arguments as python
-build-debug/datetimepython -m pytest bindings/tests
+build-debug/datetimepython -m pytest Testing/Python
 build-debug/datetimepython -m pdb script.py     # the Python side only
 ```
 

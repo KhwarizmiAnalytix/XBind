@@ -172,17 +172,17 @@ The built-in backends and value kinds are registered through the same entry poin
 
 ```bash
 python -m pytest                          # unit, golden-file and end-to-end tests
-python -m mypy --config-file mypy-strict.ini src tests --exclude '^tests/(fixtures|golden|e2e)/'
-ruff check src tests
-XSIGMA_BIND_UPDATE_GOLDEN=1 python -m pytest tests/test_frontend.py tests/test_*_backend.py
+python -m mypy --config-file mypy-strict.ini src Testing/Python --exclude '^Testing/Python/(fixtures|golden|e2e)/'
+ruff check src Testing/Python
+XSIGMA_BIND_UPDATE_GOLDEN=1 python -m pytest Testing/Python/test_frontend.py Testing/Python/test_*_backend.py
 ```
 
-The end-to-end test (`tests/test_e2e.py`) builds `tests/fixtures/demo` with CMake and
+The end-to-end test (`Testing/Python/test_e2e.py`) builds `Testing/Python/fixtures/demo` with CMake and
 Ninja, then imports the generated module in a fresh interpreter. It checks value types,
 script subclasses used by C++ after the script drops its reference, C++ worker threads
 calling Python overrides, exceptions in both directions, and a clean shutdown while
 Python objects are still registered. The same library, and a second one that uses its
-classes, are checked from C (through ctypes), Java, and a mock Excel (`tests/e2e/mock_excel.py`).
+classes, are checked from C (through ctypes), Java, and a mock Excel (`Testing/Python/e2e/mock_excel.py`).
 The interpreter for debugging is run by itself and under gdb or lldb.
 The test skips when CMake, Ninja or pybind11 are missing, its Java part without a JDK
 (`JAVA_HOME`), and its debugger part without gdb or lldb. CI sets `XSIGMA_BIND_NO_SKIP=1`,
@@ -207,7 +207,7 @@ src/xsigma_bind/
   project/               xsigma-bind init
   cmake/                 XsigmaBindConfig.cmake, xsigma_add_bindings(),
                          xsigma_add_python_interpreter()
-tests/
+Testing/Python/
   fixtures/demo/         small library covering every feature (+ extensions)
   fixtures/cases/        C++ that is easy to bind wrongly; checked in every language
   fixtures/invalid/      one header per expected failure

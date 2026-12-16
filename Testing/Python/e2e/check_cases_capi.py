@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-"""The C ABI generated from tests/fixtures/cases, called through ctypes: the cases of
+"""The C ABI generated from Testing/Python/fixtures/cases, called through ctypes: the cases of
 check_cases.py that concern the library below the languages.
 
     python check_cases_capi.py <cases_capi library>

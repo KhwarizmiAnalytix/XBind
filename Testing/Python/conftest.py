@@ -13,11 +13,11 @@ import pytest
 from xsigma_bind.diagnostics import Diagnostic
 from xsigma_bind.model.api import Module, TypeIndex
 
-ROOT = Path(__file__).resolve().parents[1]
-FIXTURES = ROOT / "tests" / "fixtures"
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "Testing" / "Python" / "fixtures"
 DEMO_INCLUDE = FIXTURES / "demo" / "include"
 DEMO_EXTENSIONS = FIXTURES / "demo" / "bindings" / "extensions"
-GOLDEN = ROOT / "tests" / "golden"
+GOLDEN = ROOT / "Testing" / "Python" / "golden"
 
 
 @pytest.hookimpl(wrapper=True)

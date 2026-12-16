@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-"""Behaviour of the module generated from tests/fixtures/cases: C++ that used to crash or to
+"""Behaviour of the module generated from Testing/Python/fixtures/cases: C++ that used to crash or to
 give wrong results (docs/design-review-2026-12-12.md). Run with the module on PYTHONPATH."""
 
 from __future__ import annotations

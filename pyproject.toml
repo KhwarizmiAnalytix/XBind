@@ -57,7 +57,7 @@ xsigma_bind = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["Testing/Python"]
 markers = ["e2e: builds and imports a generated pybind11 module (needs CMake, Ninja and a C++20 compiler)"]
 
 
@@ -69,6 +69,6 @@ line-length = 88
 # The oldest Python that requires-python allows: newer syntax would break it.
 target-version = "py310"
 # Generated code, compared with what the generator writes.
-extend-exclude = ["tests/golden"]
+extend-exclude = ["Testing/Python/golden"]
 
 [tool.ruff.format]

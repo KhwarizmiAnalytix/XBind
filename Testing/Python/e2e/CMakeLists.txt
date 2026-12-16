@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 # End-to-end check: build the demo fixture library and its generated Python
-# module. cmake -S tests/e2e -B build-e2e -G Ninja
+# module. cmake -S Testing/Python/e2e -B build-e2e -G Ninja
 # -DXsigmaBind_DIR=$(xsigma-bind cmake-dir) \ -DPython3_EXECUTABLE=$(which
 # python)
 cmake_minimum_required(VERSION 3.20)

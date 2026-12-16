@@ -3,7 +3,7 @@
 
 # The demo Excel add-ins alone, loaded by a C++ host: needs no 32-bit Python, so
 # it builds for both widths of Excel. Windows only. cmake -S
-# tests/e2e/excel_only -B build-excel -G Ninja -DXsigmaBind_DIR=$(xsigma-bind
+# Testing/Python/e2e/excel_only -B build-excel -G Ninja -DXsigmaBind_DIR=$(xsigma-bind
 # cmake-dir)
 cmake_minimum_required(VERSION 3.20)
 project(XsigmaBindExcelOnly VERSION 0.1.0 LANGUAGES CXX)
