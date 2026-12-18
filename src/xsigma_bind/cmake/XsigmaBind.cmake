@@ -1186,7 +1186,8 @@ endfunction()
 #                                  <target>.bindings.csharp.<Name>Check.
 #   <dir>/Excel/check_*.py         python <script> <add-in> <folder of its DLLs>
 #                                  on the mock Excel host, whose folder is in
-#                                  XSIGMA_BIND_MOCK_EXCEL_DIR (Windows):
+#                                  XSIGMA_BIND_MOCK_EXCEL_DIR (every platform
+#                                  that builds the add-in):
 #                                  <target>.bindings.excel.<script>.
 #   <dir>/Excel/spreadsheets/*.xlsx  each workbook's "Tests" sheet in the
 #                                  installed Excel: <target>.bindings.excel_app.
@@ -1349,7 +1350,7 @@ function(xsigma_add_binding_tests target)
     add_custom_target(${target}_csharp_tests ALL DEPENDS ${_cs_outputs})
   endif()
 
-  if(NOT WIN32 OR NOT ${target}_XLL)
+  if(NOT ${target}_XLL)
     return()
   endif()
   file(GLOB _excel_checks "${XSB_DIRECTORY}/Excel/check_*.py")
@@ -1363,10 +1364,14 @@ function(xsigma_add_binding_tests target)
     )
     set(_excel_checks)
   endif()
-  # The libraries a shared build of the add-in loads, gathered in one folder: they
-  # are built in several (here Logging's is not beside the library's).
+  # On Windows, the libraries a shared build of the add-in loads, gathered in one
+  # folder: they are built in several (here Logging's is not beside the library's).
+  # Elsewhere the add-in finds them through its RPATH.
   set(_dll_dir "$<TARGET_FILE_DIR:${target}_excel>")
-  if(_excel_checks AND _type STREQUAL "SHARED_LIBRARY")
+  if(WIN32
+     AND _excel_checks
+     AND _type STREQUAL "SHARED_LIBRARY"
+  )
     set(_dll_dir "${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind_tests/excel_dlls")
     add_custom_command(
       TARGET ${target}_excel
@@ -1390,14 +1395,15 @@ function(xsigma_add_binding_tests target)
   endforeach()
 
   # Excel loads an add-in that is a single file only: a static build. COM
-  # starts the 64-bit Excel when both are installed.
+  # starts the 64-bit Excel when both are installed. Windows only.
   option(XSIGMA_BIND_TEST_EXCEL_APP
          "Test the Excel add-ins in the installed Excel too (starts Excel)" ON
   )
   file(GLOB _spreadsheets "${XSB_DIRECTORY}/Excel/spreadsheets/*.xlsx")
   set(_runner "${_checkout}/tools/excel_spreadsheets/run_spreadsheets.ps1")
   set(_excel_app)
-  if(_spreadsheets
+  if(WIN32
+     AND _spreadsheets
      AND XSIGMA_BIND_TEST_EXCEL_APP
      AND _type STREQUAL "STATIC_LIBRARY"
      AND CMAKE_SIZEOF_VOID_P EQUAL 8
