@@ -18,6 +18,11 @@
 #   cmake --build build --target {{ c.target }}_java
 #   cmake --install build --component java --prefix dist
 {% endif %}
+{% if "csharp" in c.languages %}
+#   cmake -S bindings -B build -DCMAKE_BUILD_TYPE=Release   (.NET 8 or later, and a Roslyn csc)
+#   cmake --build build --target {{ c.target }}_csharp
+#   cmake --install build --component csharp --prefix dist
+{% endif %}
 {% if "excel" in c.languages %}
 #   cmake -S bindings -B build -A x64   (Windows)
 #   cmake --build build --config Release --target {{ c.target }}_excel
@@ -66,6 +71,9 @@ set(BINDINGS_IMPORTS "{{ c.dependencies | join(";") }}" CACHE STRING "Models of 
 {% if "java" in c.languages %}
 set(BINDINGS_IMPORT_JARS "" CACHE STRING "Jars of the dependencies")
 {% endif %}
+{% if "csharp" in c.languages %}
+set(BINDINGS_IMPORT_ASSEMBLIES "" CACHE STRING "Assemblies of the dependencies")
+{% endif %}
 {% endif %}
 set(_extensions)
 if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/extensions")
@@ -82,6 +90,9 @@ xsigma_add_bindings({{ c.target }}
   IMPORTS     ${BINDINGS_IMPORTS}
 {% if "java" in c.languages %}
   IMPORT_JARS ${BINDINGS_IMPORT_JARS}
+{% endif %}
+{% if "csharp" in c.languages %}
+  IMPORT_ASSEMBLIES ${BINDINGS_IMPORT_ASSEMBLIES}
 {% endif %}
 {% endif %}
 {% if c.excel_prefix %}

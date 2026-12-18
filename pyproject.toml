@@ -31,7 +31,7 @@ xsigma-bind = "xsigma_bind.cli:main"
 [project.entry-points."xsigma_bind.backends"]
 python = "xsigma_bind.backends.python:PythonBackend"
 capi = "xsigma_bind.backends.capi:CApiBackend"
-csharp = "xsigma_bind.backends.planned:CSharpBackend"
+csharp = "xsigma_bind.backends.csharp:CSharpBackend"
 java = "xsigma_bind.backends.java:JavaBackend"
 excel = "xsigma_bind.backends.excel:ExcelBackend"
 
@@ -52,6 +52,7 @@ xsigma_bind = [
     "backends/python/runtime/*",
     "backends/capi/runtime/*.h",
     "backends/java/runtime/*.java",
+    "backends/csharp/runtime/*.cs",
     "backends/excel/runtime/*",
     "project/templates/*.j2",
 ]

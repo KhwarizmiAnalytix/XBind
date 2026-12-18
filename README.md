@@ -17,7 +17,8 @@ calls `kx-bind`. Plan sections (§) and phases cited in the code and docs refer 
 annotated headers ──libclang──► api.json ──backends──► python   pybind11 module, wheel
   (DATETIME_EXPOSE, …)          (language-              capi     C ABI library and header
                                  independent            java     jar, over the C ABI
-                                 API model)             excel    native add-in (.xll)
+                                 API model)             csharp   .NET assembly, over the C ABI
+                                                        excel    native add-in (.xll)
 ```
 
 ## Status
@@ -34,7 +35,7 @@ annotated headers ──libclang──► api.json ──backends──► pytho
 | C ABI backend: objects shared between libraries, callbacks, script subclasses, errors | Done |
 | Java backend (`java.lang.foreign`): JDK 22 or later, or JDK 21 with `--enable-preview` | Done; run so far on JDK 21, macOS |
 | Excel backend: `.xll` add-in | Done; run so far in a mock Excel, not yet in Excel on Windows |
-| C# backend | Fails with "not implemented yet (plan phase 7)" |
+| C# backend (`DllImport`-free function pointers over the C ABI): .NET 8 or later, no .NET Framework | Done; run so far on the .NET 10 runtime, Windows |
 | Bazel rule, wheels for several platforms (cibuildwheel), jars for several platforms, `.pyi` stubs, Maven files | Not started |
 | Zero-copy matrices (NumPy, buffers), the function registry, one test specification shared by all languages | Not started |
 
@@ -114,22 +115,23 @@ library and which you edit, and the `CMakeLists.txt` and `pyproject.toml` genera
 Run it again after editing the first one.
 
 ```toml
-languages = ["python", "java", "excel"]   # also: "capi"
+languages = ["python", "java", "csharp", "excel"]   # also: "capi"
 ```
 
 ```bash
 pip wheel --no-build-isolation --no-deps ./bindings -w dist   # Python
 
-cmake -S bindings -B build -DCMAKE_BUILD_TYPE=Release        # Java, Excel, C
-cmake --build build --target DateTime_java                   # or DateTime_excel, DateTime_capi
-cmake --install build --component java --prefix dist         # or excel, capi
+cmake -S bindings -B build -DCMAKE_BUILD_TYPE=Release        # Java, C#, Excel, C
+cmake --build build --target DateTime_java                   # or DateTime_csharp, DateTime_excel, DateTime_capi
+cmake --install build --component java --prefix dist         # or csharp, excel, capi
 ```
 
 A library that uses another one's types names it under `[dependencies]`. The wheel build finds
 it as an installed Python package. Without one, pass `-DBINDINGS_IMPORTS=<datetime.api.json>`,
-and for Java `-DBINDINGS_IMPORT_JARS=<datetime.jar>`; `--component java` installs both files.
-Both libraries must be built from the same headers, with the same compiler and options. Python
-and Java check this when the package is loaded.
+for Java `-DBINDINGS_IMPORT_JARS=<datetime.jar>` and for C# `-DBINDINGS_IMPORT_ASSEMBLIES=<DateTime.dll>`;
+`--component java` or `--component csharp` installs both files.
+Both libraries must be built from the same headers, with the same compiler and options. Python,
+Java and C# check this when the package is loaded.
 
 By default each package has its own copy of the C++ library, and of its global state: what one
 package registers, the C++ code of another does not see. With `shared = true` under `[library]`,
@@ -164,6 +166,7 @@ directories and definitions), `--compile-commands`, or `-I` / `-D`.
 | Methods added to a generated Java class | `bindings/extensions/java/<Class>Extension.java`, an interface with default methods that the class then implements |
 | C++ code added to a generated Python class | `bindings/extensions/python/<class>.cpp` defining `void xsigma_extend_<class>(pybind11::module_&, pybind11::handle)` |
 | Template overrides (discouraged, warns) | `bindings/templates/python/<template>.j2` |
+| Methods added to a generated C# class | `bindings/extensions/csharp/<Class>.cs`, a `partial class` in the namespace of the generated one |
 | New backend, value kind, validator | a pip package with an entry point in `xsigma_bind.backends`, `.value_kinds` or `.validators` |
 
 The built-in backends and value kinds are registered through the same entry points.
@@ -202,8 +205,8 @@ src/xsigma_bind/
                          and the interpreter)
   backends/capi/         C ABI: plan.py (the functions), generator, runtime/ (C and C++)
   backends/java/         Java classes over the C ABI, runtime/ (package io.xsigma.bind)
+  backends/csharp/       C# classes over the C ABI, runtime/ (namespace Xsigma.Bind)
   backends/excel/        add-in generator, runtime/ (C++)
-  backends/planned.py    C# placeholder
   project/               xsigma-bind init
   cmake/                 XsigmaBindConfig.cmake, xsigma_add_bindings(),
                          xsigma_add_python_interpreter()

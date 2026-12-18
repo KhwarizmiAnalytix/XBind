@@ -7,12 +7,13 @@
 # lower-case target) [MODULE       <module name>]          # DateTime (default:
 # <target>) [EXCEL_PREFIX <prefix>]               # DT [VERSION      <library
 # version>]      # default: PROJECT_VERSION [LANGUAGES    <lang>...] # python
-# (default), capi, java, excel (csharp: planned) [INCLUDE_DIR <dir>...] #
+# (default), capi, csharp, java, excel [INCLUDE_DIR <dir>...] #
 # default: ${CMAKE_CURRENT_SOURCE_DIR}/include [HEADERS      <header>...] #
 # default: every header under INCLUDE_DIR that # uses <PREFIX>_EXPOSE [IMPORTS
 # <api.json|package>...] # dependencies whose types are reused, not rebound: #
 # an api.json, or an installed Python package [IMPORT_JARS  <jar>...] # Java:
-# the jars of those dependencies [EXTENSIONS_DIR <dir>]                #
+# the jars of those dependencies [IMPORT_ASSEMBLIES <dll>...]  # C#: the
+# assemblies of those dependencies [EXTENSIONS_DIR <dir>]                #
 # default: bindings/extensions if it exists [TEMPLATES_DIR  <dir>] # default:
 # bindings/templates if it exists [OUTPUT_DIR   <dir>] # default:
 # ${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind [INSTALL]) # install the package
@@ -39,12 +40,16 @@
 # For capi the result is the shared library <target>_CAPI_DIR/<module>_capi and
 # its C headers in <OUTPUT_DIR>/c/include. For java it is <target>_JAR, which
 # holds that shared library for the platform it was built on; it needs JDK 22
-# (or 21, see README). For excel it is the add-in <target>_XLL.
+# (or 21, see README). For csharp it is the assembly <target>_ASSEMBLY, with
+# the C ABI library and the shared libraries it needs in the same folder
+# (<target>_CSHARP_DIR); it needs .NET 8 or later (the runtime and a C#
+# compiler, see XSIGMA_BIND_CSC). For excel it is the add-in <target>_XLL.
 #
 # Targets: <target>_bindings_model (api.json), <target>_python (the pybind11
 # module), <target>_capi (the C ABI library), <target>_java (the jar),
-# <target>_excel (the add-in). Variables: <target>_API_JSON,
-# <target>_PYTHON_DIR, <target>_CAPI_DIR, <target>_JAR, <target>_XLL.
+# <target>_csharp (the assembly), <target>_excel (the add-in). Variables:
+# <target>_API_JSON, <target>_PYTHON_DIR, <target>_CAPI_DIR, <target>_JAR,
+# <target>_ASSEMBLY, <target>_CSHARP_DIR, <target>_XLL.
 #
 # xsigma_add_python_interpreter(<name> <target>...)
 #
@@ -57,7 +62,7 @@
 #
 # xsigma_add_binding_tests(<target> [DIRECTORY <dir>])
 #
-# Adds the tests in <dir>/Python, <dir>/Java and <dir>/Excel (default:
+# Adds the tests in <dir>/Python, <dir>/Java, <dir>/CSharp and <dir>/Excel (default:
 # Testing) to ctest, for each language of <target> built. See the function.
 
 include_guard(GLOBAL)
@@ -285,7 +290,7 @@ function(xsigma_add_bindings target)
       TEMPLATES_DIR
       OUTPUT_DIR
   )
-  set(_multi LANGUAGES INCLUDE_DIR HEADERS IMPORTS IMPORT_JARS)
+  set(_multi LANGUAGES INCLUDE_DIR HEADERS IMPORTS IMPORT_JARS IMPORT_ASSEMBLIES)
   cmake_parse_arguments(XSB "INSTALL" "${_one}" "${_multi}" ${ARGN})
   if(NOT TARGET ${target})
     message(FATAL_ERROR "xsigma_add_bindings: ${target} is not a target")
@@ -365,6 +370,7 @@ function(xsigma_add_bindings target)
     "${_XSIGMA_BIND_PACKAGE_DIR}/*.j2"
     "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.h"
     "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.java"
+    "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.cs"
     "${_XSIGMA_BIND_PACKAGE_DIR}/backends/*.cpp"
   )
 
@@ -454,12 +460,14 @@ function(xsigma_add_bindings target)
   set(_python_dir "${XSB_OUTPUT_DIR}/python")
   set(_capi_dir "${XSB_OUTPUT_DIR}/capi")
   set(_java_dir "${XSB_OUTPUT_DIR}/java")
+  set(_csharp_dir "${XSB_OUTPUT_DIR}/csharp")
   set(_excel_dir "${XSB_OUTPUT_DIR}/excel")
   get_property(_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
   if(_multi_config)
     string(APPEND _python_dir "/$<CONFIG>")
     string(APPEND _capi_dir "/$<CONFIG>")
     string(APPEND _java_dir "/$<CONFIG>")
+    string(APPEND _csharp_dir "/$<CONFIG>")
     string(APPEND _excel_dir "/$<CONFIG>")
   endif()
 
@@ -481,14 +489,25 @@ function(xsigma_add_bindings target)
                                                                    ${XSB_IMPORT_JARS}
       )
       set(${target}_CAPI_DIR "${_capi_dir}" PARENT_SCOPE)
+    elseif(_lang STREQUAL "csharp")
+      _xsigma_bind_csharp(${target})
+      set(${target}_ASSEMBLY "${_assembly}" PARENT_SCOPE)
+      set(${target}_CSHARP_DIR "${_csharp_dir}" PARENT_SCOPE)
+      set_property(
+        GLOBAL PROPERTY XSIGMA_BIND_${target}_ASSEMBLIES "${_assembly}"
+                                                         ${XSB_IMPORT_ASSEMBLIES}
+      )
+      # The folders of the assemblies this one imports hold their native libraries too.
+      set(_cs_dirs "${_csharp_dir}")
+      foreach(_dll IN LISTS XSB_IMPORT_ASSEMBLIES)
+        get_filename_component(_dll_dir "${_dll}" DIRECTORY)
+        list(APPEND _cs_dirs "${_dll_dir}")
+      endforeach()
+      set_property(GLOBAL PROPERTY XSIGMA_BIND_${target}_CSHARP_DIRS ${_cs_dirs})
+      set(${target}_CAPI_DIR "${_capi_dir}" PARENT_SCOPE)
     elseif(_lang STREQUAL "excel")
       _xsigma_bind_excel(${target})
       set(${target}_XLL "${_excel_dir}/${_module_id}.xll" PARENT_SCOPE)
-    elseif(_lang STREQUAL "csharp")
-      message(
-        FATAL_ERROR "xsigma_add_bindings(${target}): the csharp backend is not "
-                    "implemented yet; use python, capi, java or excel"
-      )
     else()
       message(
         FATAL_ERROR
@@ -690,6 +709,203 @@ macro(_xsigma_bind_java target)
       FILES "${_api_json}"
       DESTINATION java
       COMPONENT java
+      RENAME "${_module_id}.api.json"
+    )
+  endif()
+endmacro()
+
+# Finds a C# compiler (Roslyn, C# 9 or later) and the .NET 8 or later assemblies to compile
+# against. Sets, in the cache so that it happens once per build folder:
+#   XSIGMA_BIND_DOTNET           the dotnet host (runs the tests)
+#   XSIGMA_BIND_CSC              the compiler command (a list)
+#   XSIGMA_BIND_CSHARP_REFS      a response file with one -r: line for each assembly
+#   XSIGMA_BIND_CSHARP_TFM       net8.0, net9.0, ...: the framework of the assemblies above
+# Set XSIGMA_BIND_CSC yourself (a csc executable) to use another compiler.
+function(_xsigma_bind_find_csharp)
+  if(XSIGMA_BIND_CSHARP_REFS AND EXISTS "${XSIGMA_BIND_CSHARP_REFS}")
+    return()
+  endif()
+  find_program(
+    XSIGMA_BIND_DOTNET
+    NAMES dotnet
+    HINTS "$ENV{DOTNET_ROOT}" "$ENV{ProgramFiles}/dotnet" "$ENV{HOME}/.dotnet"
+          /usr/share/dotnet /usr/lib/dotnet /usr/local/share/dotnet
+          /opt/homebrew/opt/dotnet/libexec
+  )
+  if(NOT XSIGMA_BIND_DOTNET)
+    message(
+      FATAL_ERROR
+        "XsigmaBind: the C# binding needs .NET 8 or later, but no dotnet was "
+        "found; install it or set DOTNET_ROOT"
+    )
+  endif()
+  get_filename_component(_real "${XSIGMA_BIND_DOTNET}" REALPATH)
+  get_filename_component(_root "${_real}" DIRECTORY)
+
+  # The newest runtime of version 8 or later.
+  file(GLOB _runtimes LIST_DIRECTORIES true
+       "${_root}/shared/Microsoft.NETCore.App/*"
+  )
+  list(SORT _runtimes COMPARE NATURAL ORDER DESCENDING)
+  set(_runtime)
+  foreach(_dir IN LISTS _runtimes)
+    get_filename_component(_version "${_dir}" NAME)
+    if(_version MATCHES "^([0-9]+)\\.")
+      set(_found_major "${CMAKE_MATCH_1}")
+      if(_found_major GREATER_EQUAL 8 AND NOT _runtime)
+        set(_runtime "${_dir}")
+        set(_major "${_found_major}")
+      endif()
+    endif()
+  endforeach()
+  if(NOT _runtime)
+    message(
+      FATAL_ERROR
+        "XsigmaBind: the C# binding needs the .NET 8 or later runtime, and "
+        "${_root}/shared/Microsoft.NETCore.App has none"
+    )
+  endif()
+
+  # The reference assemblies of the SDK, else the runtime's own assemblies.
+  file(GLOB _packs LIST_DIRECTORIES true
+       "${_root}/packs/Microsoft.NETCore.App.Ref/${_major}.*/ref/net${_major}.0"
+  )
+  list(SORT _packs COMPARE NATURAL ORDER DESCENDING)
+  set(_refs)
+  if(_packs)
+    list(GET _packs 0 _pack)
+    file(GLOB _refs "${_pack}/*.dll")
+  else()
+    file(GLOB _refs "${_runtime}/System*.dll" "${_runtime}/netstandard.dll"
+         "${_runtime}/mscorlib.dll" "${_runtime}/Microsoft.CSharp.dll"
+    )
+    list(FILTER _refs EXCLUDE REGEX "Native")
+  endif()
+  set(_text)
+  foreach(_ref IN LISTS _refs)
+    string(APPEND _text "-r:\"${_ref}\"\n")
+  endforeach()
+  file(WRITE "${CMAKE_BINARY_DIR}/xsigma_bind_csharp_references.rsp" "${_text}")
+
+  # The compiler: the SDK's, else a Roslyn csc (Visual Studio, Mono).
+  if(NOT XSIGMA_BIND_CSC)
+    file(GLOB _sdk_csc "${_root}/sdk/*/Roslyn/bincore/csc.dll")
+    list(SORT _sdk_csc COMPARE NATURAL ORDER DESCENDING)
+    if(_sdk_csc)
+      list(GET _sdk_csc 0 _csc)
+      set(_command "${XSIGMA_BIND_DOTNET}" "${_csc}")
+    else()
+      find_program(
+        _xsb_csc
+        NAMES csc csc.exe
+        HINTS "$ENV{VSINSTALLDIR}/MSBuild/Current/Bin/Roslyn"
+              "$ENV{VSINSTALLDIR}/MSBuild/15.0/Bin/Roslyn"
+      )
+      if(NOT _xsb_csc)
+        message(
+          FATAL_ERROR
+            "XsigmaBind: the C# binding needs a Roslyn C# compiler: install "
+            "the .NET SDK, or set XSIGMA_BIND_CSC to a csc executable"
+        )
+      endif()
+      set(_command "${_xsb_csc}")
+    endif()
+  else()
+    set(_command ${XSIGMA_BIND_CSC})
+  endif()
+  # The compilers of .NET Framework answer -version with an error.
+  execute_process(
+    COMMAND ${_command} -version OUTPUT_VARIABLE _csc_version
+    RESULT_VARIABLE _rc ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE
+  )
+  if(NOT _rc EQUAL 0 OR NOT _csc_version MATCHES "^[4-9]\\.|^[1-9][0-9]\\.")
+    message(
+      FATAL_ERROR
+        "XsigmaBind: ${_command} is not a Roslyn C# compiler of version 4 or "
+        "later (it said: '${_csc_version}'); the C# binding needs C# 9"
+    )
+  endif()
+  set(XSIGMA_BIND_CSC "${_command}" CACHE STRING "C# compiler command" FORCE)
+  set(XSIGMA_BIND_CSHARP_TFM "net${_major}.0" CACHE INTERNAL "")
+  set(XSIGMA_BIND_CSHARP_REFS
+      "${CMAKE_BINARY_DIR}/xsigma_bind_csharp_references.rsp"
+      CACHE INTERNAL ""
+  )
+  message("  C# compiler         : ${_command} (${_csc_version}), ${_runtime}")
+endfunction()
+
+# C#: ${_csharp_dir}/<module>.dll with the classes, next to the C ABI library and the shared
+# libraries it needs.
+macro(_xsigma_bind_csharp target)
+  _xsigma_bind_find_csharp()
+  if(NOT TARGET ${target}_capi)
+    _xsigma_bind_capi(${target})
+  endif()
+  set(_cs_out "${XSB_OUTPUT_DIR}/cs")
+  _xsigma_bind_generate(csharp "${_cs_out}")
+  set(_cs_extensions)
+  if(XSB_EXTENSIONS_DIR)
+    file(GLOB _cs_extensions CONFIGURE_DEPENDS
+         "${XSB_EXTENSIONS_DIR}/csharp/*.cs"
+    )
+  endif()
+  # The assemblies of the imported modules, in a response file: their paths may hold
+  # generator expressions.
+  set(_cs_imports)
+  set(_cs_import_args)
+  if(XSB_IMPORT_ASSEMBLIES)
+    set(_cs_text)
+    foreach(_dll IN LISTS XSB_IMPORT_ASSEMBLIES)
+      string(APPEND _cs_text "-r:\"${_dll}\"\n")
+    endforeach()
+    set(_cs_import_file
+        "${XSB_OUTPUT_DIR}/native-csharp-$<CONFIG>/${_module_id}_assemblies.rsp"
+    )
+    file(GENERATE OUTPUT "${_cs_import_file}" CONTENT "${_cs_text}")
+    set(_cs_import_args "@${_cs_import_file}")
+  endif()
+  set(_assembly "${_csharp_dir}/${_module_id}.dll")
+  # The shared libraries the C ABI library needs, in the order to load them.
+  set(_native "$<TARGET_FILE:${target}_capi>")
+  set(_names)
+  foreach(_lib IN LISTS _own)
+    if(WIN32)
+      list(APPEND _native "$<TARGET_FILE:${_lib}>")
+      string(APPEND _names "$<TARGET_FILE_NAME:${_lib}>\n")
+    else() # under the name that the dynamic linker looks for
+      list(APPEND _native "$<TARGET_SONAME_FILE:${_lib}>")
+      string(APPEND _names "$<TARGET_SONAME_FILE_NAME:${_lib}>\n")
+    endif()
+  endforeach()
+  set(_list "${XSB_OUTPUT_DIR}/native-csharp-$<CONFIG>/${_module_id}_capi.libraries")
+  file(GENERATE OUTPUT "${_list}" CONTENT "${_names}")
+  list(APPEND _native "${_list}")
+  add_custom_command(
+    OUTPUT "${_assembly}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${_csharp_dir}"
+    COMMAND
+      ${XSIGMA_BIND_CSC} -nologo -noconfig -nostdlib -unsafe -nullable:enable
+      -langversion:latest -optimize+ -debug:portable
+      "@${XSIGMA_BIND_CSHARP_REFS}" ${_cs_import_args} -target:library
+      "-out:${_assembly}" @sources.txt ${_cs_extensions}
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_native}
+            "${_csharp_dir}/"
+    DEPENDS ${_outputs} ${_cs_extensions} ${XSB_IMPORT_ASSEMBLIES}
+            ${target}_capi ${_own}
+    WORKING_DIRECTORY "${_cs_out}"
+    COMMENT "XsigmaBind: building the C# assembly of ${XSB_MODULE}"
+    VERBATIM COMMAND_EXPAND_LISTS
+  )
+  add_custom_target(${target}_csharp ALL DEPENDS "${_assembly}")
+  if(XSB_INSTALL)
+    install(DIRECTORY "${_csharp_dir}/" DESTINATION csharp COMPONENT csharp
+            FILES_MATCHING PATTERN "*.dll" PATTERN "*.so*" PATTERN "*.dylib"
+                           PATTERN "*.libraries"
+    )
+    install(
+      FILES "${_api_json}"
+      DESTINATION csharp
+      COMPONENT csharp
       RENAME "${_module_id}.api.json"
     )
   endif()
@@ -949,6 +1165,9 @@ endfunction()
 #   <dir>/Java/*.java              compiled with the build, against the jars;
 #                                  each <Name>Check.java runs as
 #                                  <target>.bindings.java.<Name>Check.
+#   <dir>/CSharp/*.cs              compiled with the build, against the assemblies;
+#                                  each <Name>Check.cs runs (dotnet) as
+#                                  <target>.bindings.csharp.<Name>Check.
 #   <dir>/Excel/check_*.py         python <script> <add-in> <folder of its DLLs>
 #                                  on the mock Excel host, whose folder is in
 #                                  XSIGMA_BIND_MOCK_EXCEL_DIR (Windows):
@@ -1046,6 +1265,72 @@ function(xsigma_add_binding_tests target)
         )
       endif()
     endforeach()
+  endif()
+
+  file(GLOB _csharp_sources "${XSB_DIRECTORY}/CSharp/*.cs")
+  if(_csharp_sources AND ${target}_ASSEMBLY)
+    _xsigma_bind_find_csharp()
+    get_property(_assemblies GLOBAL PROPERTY XSIGMA_BIND_${target}_ASSEMBLIES)
+    get_property(_dirs GLOBAL PROPERTY XSIGMA_BIND_${target}_CSHARP_DIRS)
+    set(_cs_refs)
+    foreach(_dll IN LISTS _assemblies)
+      string(APPEND _cs_refs "-r:\"${_dll}\"\n")
+    endforeach()
+    set(_cs_tests "${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind_tests/csharp")
+    set(_cs_refs_file "${_cs_tests}-references-$<CONFIG>.rsp")
+    file(GENERATE OUTPUT "${_cs_refs_file}" CONTENT "${_cs_refs}")
+    # The assemblies and native libraries of the modules go beside each check, so that the
+    # runtime finds them without a deps file.
+    # One step copies them, so that the checks, which build in parallel, do not copy the same
+    # files at the same time.
+    set(_cs_copy)
+    foreach(_dir IN LISTS _dirs)
+      list(APPEND _cs_copy COMMAND "${CMAKE_COMMAND}" -E copy_directory
+           "${_dir}" "${_cs_tests}/$<CONFIG>"
+      )
+    endforeach()
+    add_custom_command(
+      OUTPUT "${_cs_tests}/copied.stamp"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cs_tests}/$<CONFIG>"
+      ${_cs_copy}
+      COMMAND "${CMAKE_COMMAND}" -E touch "${_cs_tests}/copied.stamp"
+      DEPENDS ${_assemblies} ${target}_csharp
+      COMMENT "XsigmaBind: gathering the C# assemblies of ${target} for its tests"
+      VERBATIM
+    )
+    set(_cs_outputs)
+    foreach(_source IN LISTS _csharp_sources)
+      get_filename_component(_class "${_source}" NAME_WE)
+      set(_dll "${_cs_tests}/$<CONFIG>/${_class}.dll")
+      set(_config "${_cs_tests}/$<CONFIG>/${_class}.runtimeconfig.json")
+      file(
+        GENERATE
+        OUTPUT "${_config}"
+        CONTENT
+          "{\"runtimeOptions\":{\"tfm\":\"${XSIGMA_BIND_CSHARP_TFM}\",\"rollForward\":\"LatestMajor\",\"framework\":{\"name\":\"Microsoft.NETCore.App\",\"version\":\"8.0.0\"}}}\n"
+      )
+      add_custom_command(
+        OUTPUT "${_cs_tests}/${_class}.stamp"
+        COMMAND
+          ${XSIGMA_BIND_CSC} -nologo -noconfig -nostdlib -unsafe -nullable:enable
+          -langversion:latest "@${XSIGMA_BIND_CSHARP_REFS}" "@${_cs_refs_file}"
+          -target:exe "-out:${_dll}" "${_source}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${_cs_tests}/${_class}.stamp"
+        DEPENDS "${_source}" "${_cs_tests}/copied.stamp" "${_cs_refs_file}"
+        COMMENT "XsigmaBind: compiling the C# test ${_class} of ${target}"
+        VERBATIM
+      )
+      list(APPEND _cs_outputs "${_cs_tests}/${_class}.stamp")
+      if(_class MATCHES "Check$")
+        add_test(NAME ${target}.bindings.csharp.${_class}
+                 COMMAND "${XSIGMA_BIND_DOTNET}" "${_dll}"
+        )
+        set_tests_properties(
+          ${target}.bindings.csharp.${_class} PROPERTIES LABELS "bindings;csharp"
+        )
+      endif()
+    endforeach()
+    add_custom_target(${target}_csharp_tests ALL DEPENDS ${_cs_outputs})
   endif()
 
   if(NOT WIN32 OR NOT ${target}_XLL)

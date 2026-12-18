@@ -47,7 +47,7 @@ def installed(tmp_path_factory: pytest.TempPathFactory) -> Path:
                 ("",),
                 f"-DPART={part}",
                 f"-DLANGUAGES={languages}",
-                f"-DDEMO_JAR={root / 'prefix' / 'java' / 'demo.jar'}"
+                f"-DDEMO_JAR={(root / 'prefix' / 'java' / 'demo.jar').as_posix()}"
                 if java_home()
                 else "-DDEMO_JAR=",
             )

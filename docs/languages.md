@@ -3,27 +3,27 @@
 What an annotated C++ API looks like to the people who use it. How to annotate it is in
 [annotations.md](annotations.md).
 
-| C++ | Python | Java | Excel |
-|---|---|---|---|
-| `bool`, integers, `double` | `bool`, `int`, `float` | `boolean`, `int` or `long`, `double` | `TRUE`/`FALSE`, number |
-| `std::string` | `str` | `String` | text |
-| enum | `enum.Enum` | `enum` | name of the value, in any case |
-| `VALUE(ymd)` | `datetime.date`, also accepts Excel serials and text when supported | `LocalDate` | date serial, also accepts text when supported |
-| `VALUE(string)`, `VALUE(real)` | `str`, `float` | `String`, `double` | text, number |
-| other exposed class | class | class | text such as `circle:k3x9q0-7` |
-| `std::optional<T>`, or a `VALUE` with `invalid()` | `None` when empty | `null` when empty | empty cell in, `#N/A` out |
-| `std::vector<T>` | `list` | `double[]`, `int[]`, `long[]`, else `List<T>` | row or column in, column out |
-| vector of tuples or vectors | `list` | `List<…>` | table |
-| `std::map<K, V>` | `dict` | `Map<K, V>` | table: the key, then the value |
-| `std::pair`, `std::tuple` | `tuple` | `Tuple2` … `Tuple4` | row |
-| `std::function` | callable | lambda | not available |
-| `EXTENSIBLE` class | subclass it | extend it | not available |
-| `std::invalid_argument`, `domain_error`, `length_error`, `range_error` | `ValueError` | `IllegalArgumentException` | `#VALUE!` |
-| `std::out_of_range` | `IndexError` | `IndexOutOfBoundsException` | `#VALUE!` |
-| `std::overflow_error` | `OverflowError` | `ArithmeticException` | `#VALUE!` |
-| `std::bad_alloc` | `MemoryError` | `OutOfMemoryError` | `#VALUE!` |
-| an exposed exception class | class | class | `#VALUE!` |
-| other exceptions | `RuntimeError` | `NativeException` | `#VALUE!` |
+| C++ | Python | Java | C# | Excel |
+|---|---|---|---|---|
+| `bool`, integers, `double` | `bool`, `int`, `float` | `boolean`, `int` or `long`, `double` | `bool`, `int` or `long`, `double` | `TRUE`/`FALSE`, number |
+| `std::string` | `str` | `String` | `string` | text |
+| enum | `enum.Enum` | `enum` | `enum` | name of the value, in any case |
+| `VALUE(ymd)` | `datetime.date`, also accepts Excel serials and text when supported | `LocalDate` | `DateOnly` | date serial, also accepts text when supported |
+| `VALUE(string)`, `VALUE(real)` | `str`, `float` | `String`, `double` | `string`, `double` | text, number |
+| other exposed class | class | class | class | text such as `circle:k3x9q0-7` |
+| `std::optional<T>`, or a `VALUE` with `invalid()` | `None` when empty | `null` when empty | `null` when empty (`T?`) | empty cell in, `#N/A` out |
+| `std::vector<T>` | `list` | `double[]`, `int[]`, `long[]`, else `List<T>` | `double[]`, `int[]`, `long[]`, else `List<T>` | row or column in, column out |
+| vector of tuples or vectors | `list` | `List<…>` | `List<…>` | table |
+| `std::map<K, V>` | `dict` | `Map<K, V>` | `Dictionary<K, V>` | table: the key, then the value |
+| `std::pair`, `std::tuple` | `tuple` | `Tuple2` … `Tuple4` | `(A, B, …)`, up to 7 | row |
+| `std::function` | callable | lambda | `Func<…>`, `Action<…>` | not available |
+| `EXTENSIBLE` class | subclass it | extend it | derive from it | not available |
+| `std::invalid_argument`, `domain_error`, `length_error`, `range_error` | `ValueError` | `IllegalArgumentException` | `ArgumentException` | `#VALUE!` |
+| `std::out_of_range` | `IndexError` | `IndexOutOfBoundsException` | `IndexOutOfRangeException` | `#VALUE!` |
+| `std::overflow_error` | `OverflowError` | `ArithmeticException` | `OverflowException` | `#VALUE!` |
+| `std::bad_alloc` | `MemoryError` | `OutOfMemoryError` | `OutOfMemoryException` | `#VALUE!` |
+| an exposed exception class | class | class | class | `#VALUE!` |
+| other exceptions | `RuntimeError` | `NativeException` | `Xsigma.Bind.NativeException` | `#VALUE!` |
 
 ## Python
 
@@ -87,6 +87,48 @@ LocalDate next = BusinessDayConvention.fromString("FOLLOWING,MINE").adjust(day);
 - Two overloads that differ only in ways Java cannot see (`long` and `size_t`) become one, with
   a warning.
 - Methods named like one of `Object`'s, or like a keyword, get a final `_`.
+
+## C#
+
+```csharp
+class Weekdays : Calendar                                // an EXTENSIBLE class
+{
+    public override bool IsBusinessDay(DateOnly d) { ... }
+}
+CalendarRegistry.RegisterCalendar("MINE", new Weekdays());   // C++ now calls it
+DateOnly next = BusinessDayConvention.FromString("FOLLOWING,MINE").Adjust(day);
+```
+
+- It needs .NET 8 or later (no .NET Framework) and C# 9 or later; the generated code uses
+  function pointers, so the assembly is compiled with `unsafe` code allowed.
+- The classes are in the namespace of the library's package, each dot-separated part in
+  Pascal case (`xsb_demo` becomes `XsbDemo`), and the runtime is in `Xsigma.Bind`.
+  Methods and enumerators are Pascal case too (`FOLLOWING_DAY` is `FollowingDay`); when that
+  would make two enumerators equal, the C++ names are kept.
+- Every class is `partial`: `bindings/extensions/csharp/<Class>.cs` adds members to it.
+- The native library is found through `XSIGMA_BIND_LIBRARY_PATH`, then beside the assembly
+  (or in `runtimes/<rid>/native`), then in the application's folder. Its dependent shared
+  libraries are listed in `<prefix>_capi.libraries` next to it and loaded first.
+- The garbage collector frees C++ objects; `Dispose()` frees one at once. An object that C++
+  passes to an overridden method by reference is closed when that method returns, and using it
+  later throws `ObjectDisposedException`.
+- Changing an object that C++ returned as `const` is an `ArgumentException`.
+- `Equals` uses the C++ `==`, and `GetHashCode` the C++ `hash()`. Without a `hash()` all
+  objects of the class have one hash code, so large hash tables are slow. `ToString()` is the
+  C++ `to_string()`.
+- A class derives from its first exposed base. `AsX()` gives it as its other base `X`.
+- A method that overrides a virtual one is `override` when the return type is the same or
+  derived, and `new` when it is not.
+- C++ calls overridden methods of `EXTENSIBLE` classes only.
+- An exception thrown in C# code that C++ calls comes out of the C++ call unchanged, unless
+  C++ called it on a thread of its own: then it is a `NativeException` with the same message.
+- Two overloads that differ only in ways C# cannot see (`long` and `size_t`) become one, with
+  a warning.
+- A method named like one of `object`'s, like a keyword, or like its class gets a final `_`.
+- A method named like a type (`Color()` next to `enum Color`) hides that type in the derived
+  classes: write `Namespace.Color` there.
+- Optionals of a `VALUE` that has `invalid()` are one `T?`, never `T??`. An optional of an
+  optional is refused when the bindings are generated.
 
 ## Excel
 

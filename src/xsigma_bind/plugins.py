@@ -41,9 +41,9 @@ def _entry_points(group: str) -> list[EntryPoint]:
 
 def _builtin_backends() -> dict[str, type[Backend]]:
     from xsigma_bind.backends.capi import CApiBackend
+    from xsigma_bind.backends.csharp import CSharpBackend
     from xsigma_bind.backends.excel import ExcelBackend
     from xsigma_bind.backends.java import JavaBackend
-    from xsigma_bind.backends.planned import CSharpBackend
     from xsigma_bind.backends.python import PythonBackend
 
     return {

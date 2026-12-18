@@ -18,7 +18,8 @@ def test_info_runs(capsys: pytest.CaptureFixture[str]) -> None:
         "backends" in out
         and "python" in out
         and "capi" in out
-        and "csharp (planned)" in out
+        and "csharp" in out
+        and "(planned)" not in out
     )
 
 
@@ -99,6 +100,7 @@ def test_parse_check_generate(
                 str(tmp_path / "cs"),
             ]
         )
-        == 1
+        == 0
     )
-    assert "not implemented yet (plan phase 7" in capsys.readouterr().err
+    assert (tmp_path / "cs" / "sources.txt").is_file()
+    assert (tmp_path / "cs" / "src" / "Xsigma.Bind" / "Library.cs").is_file()

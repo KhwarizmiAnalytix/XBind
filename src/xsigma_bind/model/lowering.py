@@ -17,34 +17,56 @@ class ExceptionMapping:
     python: str
     capi: str
     java: str
+    csharp: str
 
 
 #: One table for all languages. A class is mapped like its nearest base listed here; the
 #: order puts derived classes first.
 EXCEPTIONS = {
     "std::invalid_argument": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+        "PyExc_ValueError",
+        "XSIGMA_INVALID_ARGUMENT",
+        "IllegalArgumentException",
+        "ArgumentException",
     ),
     "std::domain_error": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+        "PyExc_ValueError",
+        "XSIGMA_INVALID_ARGUMENT",
+        "IllegalArgumentException",
+        "ArgumentException",
     ),
     "std::length_error": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+        "PyExc_ValueError",
+        "XSIGMA_INVALID_ARGUMENT",
+        "IllegalArgumentException",
+        "ArgumentException",
     ),
     "std::range_error": ExceptionMapping(
-        "PyExc_ValueError", "XSIGMA_INVALID_ARGUMENT", "IllegalArgumentException"
+        "PyExc_ValueError",
+        "XSIGMA_INVALID_ARGUMENT",
+        "IllegalArgumentException",
+        "ArgumentException",
     ),
     "std::out_of_range": ExceptionMapping(
-        "PyExc_IndexError", "XSIGMA_OUT_OF_RANGE", "IndexOutOfBoundsException"
+        "PyExc_IndexError",
+        "XSIGMA_OUT_OF_RANGE",
+        "IndexOutOfBoundsException",
+        "IndexOutOfRangeException",
     ),
     "std::overflow_error": ExceptionMapping(
-        "PyExc_OverflowError", "XSIGMA_OVERFLOW", "ArithmeticException"
+        "PyExc_OverflowError",
+        "XSIGMA_OVERFLOW",
+        "ArithmeticException",
+        "OverflowException",
     ),
     "std::bad_alloc": ExceptionMapping(
-        "PyExc_MemoryError", "XSIGMA_OUT_OF_MEMORY", "OutOfMemoryError"
+        "PyExc_MemoryError",
+        "XSIGMA_OUT_OF_MEMORY",
+        "OutOfMemoryError",
+        "OutOfMemoryException",
     ),
     "std::exception": ExceptionMapping(
-        "PyExc_RuntimeError", "XSIGMA_ERROR", "NativeException"
+        "PyExc_RuntimeError", "XSIGMA_ERROR", "NativeException", "NativeException"
     ),
 }
 

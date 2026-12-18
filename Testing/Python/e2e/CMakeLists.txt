@@ -24,9 +24,13 @@ set_target_properties(
 
 find_package(XsigmaBind REQUIRED)
 option(DEMO_JAVA "Also build the jars (needs a JDK)" OFF)
+option(DEMO_CSHARP "Also build the assemblies (needs .NET 8 and Roslyn)" OFF)
 set(_languages python capi excel)
 if(DEMO_JAVA)
   list(APPEND _languages java)
+endif()
+if(DEMO_CSHARP)
+  list(APPEND _languages csharp)
 endif()
 xsigma_add_bindings(
   demo
@@ -54,7 +58,7 @@ add_executable(capi_codec capi_codec.cpp)
 target_include_directories(
   capi_codec
   PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../src/xsigma_bind/backends/capi/runtime"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/xsigma_bind/backends/capi/runtime"
 )
 
 # A library that depends on the demo and reuses its generated types.
@@ -81,6 +85,8 @@ xsigma_add_bindings(
   "${demo_API_JSON}"
   IMPORT_JARS
   ${demo_JAR}
+  IMPORT_ASSEMBLIES
+  ${demo_ASSEMBLY}
   OUTPUT_DIR
   "${CMAKE_CURRENT_BINARY_DIR}/second"
 )

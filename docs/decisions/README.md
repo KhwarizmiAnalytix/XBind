@@ -8,7 +8,7 @@ own short record here (context, options, decision, consequences).
 | 1 | Java: JDK 22+ (Panama FFM)? | JDK 22+ with Panama FFM, as recommended; JDK 21 works with preview features enabled |
 | 2 | Excel: native XLL or Excel-DNA? | Native XLL, as recommended, without the Excel SDK: the few types and numbers needed are written out in `xsigma_xll.h` |
 | 3 | Python: pybind11 3.x or nanobind? | Implemented with pybind11 3.x, as recommended (multiple inheritance, `smart_holder`, embedding) |
-| 4 | C#: .NET Framework 4.x support? | Open |
+| 4 | C#: .NET Framework 4.x support? | No: .NET 8 or later only, because the generated code uses function pointers and `NativeLibrary` |
 | 5 | License header for generated code | Open; generated files carry only a "generated, do not edit" line |
 | 6 | Commit `api.json` for API review? | Supported: `xsigma-bind parse … --check` fails when the committed file is stale |
 | 7 | DateTime `day_count` interface and `unregister_*` on registries | `unregister_calendar` added to DateTime; the `day_count` interface is open (plan phase 3) |

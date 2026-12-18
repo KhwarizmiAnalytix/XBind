@@ -49,6 +49,50 @@ def java_home() -> Path | None:
     return None
 
 
+def dotnet_available() -> bool:
+    """.NET 8 or later, and a Roslyn C# compiler: what the C# binding needs."""
+    found = [
+        os.environ.get("DOTNET_ROOT"),
+        f"{os.environ['ProgramFiles']}/dotnet"
+        if "ProgramFiles" in os.environ
+        else None,
+        "/usr/share/dotnet",
+        "/usr/lib/dotnet",
+        "/usr/local/share/dotnet",
+        "/opt/homebrew/opt/dotnet/libexec",
+        str(Path.home() / ".dotnet"),
+    ]
+    host = shutil.which("dotnet")
+    if host:
+        found.insert(0, str(Path(host).resolve().parent))
+    for root in (Path(r) for r in found if r):
+        runtimes = root / "shared" / "Microsoft.NETCore.App"
+        majors = [
+            int(m.group(1))
+            for d in (runtimes.iterdir() if runtimes.is_dir() else [])
+            if (m := re.match(r"(\d+)\.", d.name))
+        ]
+        if not majors or max(majors) < 8:
+            continue
+        if list(root.glob("sdk/*/Roslyn/bincore/csc.dll")):
+            return True
+        csc = shutil.which("csc") or str(
+            Path(os.environ.get("VSINSTALLDIR", "."))
+            / "MSBuild"
+            / "Current"
+            / "Bin"
+            / "Roslyn"
+            / "csc.exe"
+        )
+        if Path(csc).is_file():
+            version = subprocess.run(
+                [csc, "-version"], capture_output=True, text=True, check=False
+            )
+            if version.returncode == 0 and re.match(r"[4-9]\.|\d\d\.", version.stdout):
+                return True
+    return False
+
+
 def run_cmake(
     source: Path,
     build: Path,
@@ -107,6 +151,7 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "Ninja",
         ("",),
         f"-DDEMO_JAVA={'ON' if java_home() else 'OFF'}",
+        f"-DDEMO_CSHARP={'ON' if dotnet_available() else 'OFF'}",
     )
     return build
 
@@ -114,7 +159,11 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def _run(build: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "PYTHONPATH": str(build / "xsigma_bind" / "python")}
     return subprocess.run(
-        [sys.executable, str(ROOT / "Testing" / "Python" / "e2e" / "check_demo.py"), *args],
+        [
+            sys.executable,
+            str(ROOT / "Testing" / "Python" / "e2e" / "check_demo.py"),
+            *args,
+        ],
         env=env,
         capture_output=True,
         text=True,
@@ -252,6 +301,71 @@ def test_java_behaves(built: Path, tmp_path: Path, mode: tuple[str, ...]) -> Non
     )
 
 
+def _csharp(
+    program: str, build: Path, modules: list[str], tmp_path: Path, *args: str
+) -> None:
+    """Compiles e2e/<program>.cs against the assemblies of ``modules`` and runs it."""
+    if not dotnet_available():
+        pytest.skip(".NET 8 or later and a Roslyn C# compiler are needed")
+    cache = (build / "CMakeCache.txt").read_text(encoding="utf-8")
+
+    def cached(name: str) -> str:
+        m = re.search(rf"^{name}:[A-Z]+=(.*)$", cache, re.MULTILINE)
+        assert m, f"{name} is not in CMakeCache.txt"
+        return m.group(1)
+
+    folder = tmp_path / "csharp"
+    assemblies = []
+    for module in modules:
+        # Beside each assembly: its C ABI library, and the libraries that it loads.
+        source = build / ("xsigma_bind" if module == "demo" else module) / "csharp"
+        shutil.copytree(source, folder, dirs_exist_ok=True)
+        assemblies.append(f"-r:{folder / (module + '.dll')}")
+    proc = subprocess.run(
+        [
+            *cached("XSIGMA_BIND_CSC").split(";"),
+            "-nologo",
+            "-noconfig",
+            "-nostdlib",
+            "-unsafe",
+            "-nullable:enable",
+            "-langversion:latest",
+            f"@{cached('XSIGMA_BIND_CSHARP_REFS')}",
+            *assemblies,
+            "-target:exe",
+            f"-out:{folder / (program + '.dll')}",
+            str(ROOT / "Testing" / "Python" / "e2e" / f"{program}.cs"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    (folder / f"{program}.runtimeconfig.json").write_text(
+        '{"runtimeOptions":{"tfm":"%s","rollForward":"LatestMajor",'
+        '"framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}'
+        % cached("XSIGMA_BIND_CSHARP_TFM"),
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [cached("XSIGMA_BIND_DOTNET"), str(folder / f"{program}.dll"), *args],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize("mode", [(), ("shutdown",)])
+def test_csharp_behaves(built: Path, tmp_path: Path, mode: tuple[str, ...]) -> None:
+    _csharp("CheckCSharp", built, ["demo", "second"], tmp_path, *mode)
+
+
+def test_cases_in_csharp(built: Path, tmp_path: Path) -> None:
+    _csharp("CheckCases", built, ["cases"], tmp_path)
+
+
 def test_packed_types_round_trip(built: Path) -> None:
     proc = subprocess.run(
         [str(built / "capi_codec")],
@@ -331,7 +445,9 @@ def _interpreter(
 
 
 def test_interpreter_runs_scripts(built: Path) -> None:
-    proc = _interpreter(built, str(ROOT / "Testing" / "Python" / "e2e" / "check_demo.py"))
+    proc = _interpreter(
+        built, str(ROOT / "Testing" / "Python" / "e2e" / "check_demo.py")
+    )
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
@@ -453,7 +569,16 @@ def test_debugger_stops_where_the_library_throws(
         "call_library()\n",
         encoding="utf-8",
     )
-    header = ROOT / "Testing" / "Python" / "e2e" / "header_only" / "include" / "hdr" / "hdr.h"
+    header = (
+        ROOT
+        / "Testing"
+        / "Python"
+        / "e2e"
+        / "header_only"
+        / "include"
+        / "hdr"
+        / "hdr.h"
+    )
     line = 1 + next(
         i
         for i, text in enumerate(header.read_text(encoding="utf-8").splitlines())
