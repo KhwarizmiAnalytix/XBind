@@ -171,6 +171,26 @@ int count(std::initializer_list<const cell*> arguments, std::initializer_list<in
 std::string                    keep(xsigma_object* object);
 std::shared_ptr<xsigma_object> find(const cell& c);
 
+// Specialized by the generated source for a class that can also be given as text where an object
+// is expected: make() is its from_string. A tenor is written "3M" in the cell, with no other cell
+// to make it first. The text of an object has a colon; any other text makes the object.
+template <typename T> struct text_object
+{
+    static constexpr bool available = false;
+};
+
+inline bool makes_object(const cell& c)
+{
+    return (c.type & TYPE_BITS) == TEXT && to_text(c).find(':') == std::string::npos;
+}
+
+template <typename T> std::shared_ptr<T> made_from_text(const cell& c)
+{
+    auto made = text_object<std::remove_const_t<T>>::make(to_text(c));
+    xsigma_capi::require(made != nullptr, "the text does not make an object");
+    return made;
+}
+
 //---------------------------------------------------------------------- conversions
 // rank 0: one cell; 1: a row or column; 2: a table. VALUE classes, enums and exposed classes
 // are added by the generated source.
@@ -274,6 +294,13 @@ template <typename T> struct convert<std::shared_ptr<T>>
     static std::shared_ptr<T> read(const view& v)
     {
         one_value(v);
+        if constexpr (text_object<std::remove_const_t<T>>::available)
+        {
+            if (makes_object(v[0]))
+            {
+                return made_from_text<T>(v[0]);
+            }
+        }
         return xsigma_capi::share<T>(find(v[0]).get());
     }
     static output write(const std::shared_ptr<T>& v)
@@ -506,13 +533,22 @@ private:
     std::map<std::string_view, const cell*> given_;
 };
 
-// The object a method is called on.
-inline std::shared_ptr<xsigma_object> self(const cell* c)
+// The object a method is called on: the object of that cell, or for a class that is given as text,
+// the object that the text makes.
+template <typename T> std::shared_ptr<xsigma_object> self(const cell* c)
 {
     return named("object",
         [&]
         {
             one_value(look(c));
+            if constexpr (text_object<std::remove_const_t<T>>::available)
+            {
+                if (makes_object(look(c)[0]))
+                {
+                    return std::shared_ptr<xsigma_object>(
+                        xsigma_capi::wrap(made_from_text<T>(look(c)[0])));
+                }
+            }
             return find(look(c)[0]);
         });
 }

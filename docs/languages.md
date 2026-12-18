@@ -10,7 +10,7 @@ What an annotated C++ API looks like to the people who use it. How to annotate i
 | enum | `enum.Enum` | `enum` | `enum` | name of the value, in any case |
 | `VALUE(ymd)` | `datetime.date`, also accepts Excel serials and text when supported | `LocalDate` | `DateOnly` | date serial, also accepts text when supported |
 | `VALUE(string)`, `VALUE(real)` | `str`, `float` | `String`, `double` | `string`, `double` | text, number |
-| other exposed class | class | class | class | text such as `circle:k3x9q0-7` |
+| other exposed class | class | class | class | text such as `circle:k3x9q0-7`, or the text that makes it (see below) |
 | `std::optional<T>`, or a `VALUE` with `invalid()` | `None` when empty | `null` when empty | `null` when empty (`T?`) | empty cell in, `#N/A` out |
 | `std::vector<T>` | `list` | `double[]`, `int[]`, `long[]`, else `List<T>` | `double[]`, `int[]`, `long[]`, else `List<T>` | row or column in, column out |
 | vector of tuples or vectors | `list` | `List<…>` | `List<…>` | table |
@@ -141,6 +141,15 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
 - Names are `<PREFIX>.<CLASS>.<METHOD>`, or what `EXCEL("…")` says. The first argument of a
   method is the cell with the object. An object is accepted wherever one of its bases is:
   inherited methods are under the name of the base class.
+- Where an object is expected, a cell may hold the text that makes it, if its class has a public
+  static `from_string` that takes the text and returns the class (the rule that makes
+  `DayCountFraction("ACT/360")` work in Python): `=DT.MARKET_TENOR.KIND("1ECB")`,
+  `=DT.BUSINESS_DAY_CONVENTION.ROLL_MARKET_TENOR(A1, B1, "2IM")`. No cell has to make the object
+  first, and the object that a cell does make is accepted in the same places. The text is read each
+  time the formula is calculated, and the object it makes lasts for that call only. The text of an
+  object has a colon, so it is never read this way: a stale or wrong name still says that no such
+  object exists. A method that a class inherits is under the name of the base class, so it takes
+  text only if that base class has the `from_string`.
 - `.NEW` calls a constructor. `.MAKE` builds a class that has public fields: give the name of a
   field, its value, the next name, and so on, in any order. The others keep their default.
 - Loading an add-in opens a log window, one for each Excel. It shows, as they happen, what

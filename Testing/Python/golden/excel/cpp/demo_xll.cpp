@@ -120,6 +120,12 @@ struct names<demo::color_enum>
     static constexpr std::array<std::pair<const char*, demo::color_enum>, 3> all{{{"RED", demo::color_enum::RED}, {"GREEN", demo::color_enum::GREEN}, {"BLUE", demo::color_enum::BLUE}}};
 };
 template <>
+struct text_object<demo::circle>
+{
+    static constexpr bool available = true;
+    static std::shared_ptr<demo::circle> make(const std::string& text) { return std::const_pointer_cast<demo::circle>(demo::circle::from_string(text)); }
+};
+template <>
 struct convert<demo::date>
 {
     static constexpr int rank = 0;
@@ -159,7 +165,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_0(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.SHAPE.AREA", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::shape>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::shape>(self.get()).area());
     });
 }
@@ -170,7 +176,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_1(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.SHAPE.NAME", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::shape>(object);
         return xsigma_xll::result<std::string>(xsigma_capi::get<const demo::shape>(self.get()).name());
     });
 }
@@ -181,7 +187,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_2(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.SHAPE.SIDES", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::shape>(object);
         return xsigma_xll::result<int>(xsigma_capi::get<const demo::shape>(self.get()).sides());
     });
 }
@@ -192,7 +198,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_3(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.SHAPE.SCALED_AREA", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::shape>(object);
         switch (xsigma_xll::count({a0}, {0, 1}))
         {
         case 0:
@@ -213,7 +219,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_4(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.SHAPE.COLOR", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::shape>(object);
         return xsigma_xll::result<demo::color_enum>(xsigma_capi::get<const demo::shape>(self.get()).color());
     });
 }
@@ -271,7 +277,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_7(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.CIRCLE.AREA", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::circle>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::circle>(self.get()).area());
     });
 }
@@ -282,7 +288,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_8(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.CIRCLE.NAME", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::circle>(object);
         return xsigma_xll::result<std::string>(xsigma_capi::get<const demo::circle>(self.get()).name());
     });
 }
@@ -293,7 +299,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_9(const xsigma_xll:
 {
     return xsigma_xll::finish("DEMO.CIRCLE.RADIUS", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::circle>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::circle>(self.get()).radius());
     });
 }
@@ -304,7 +310,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_10(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.CIRCLE.EQUAL_TO", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::circle>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::circle>(self.get()).operator==(*xsigma_xll::argument<std::shared_ptr<const demo::circle>>(a0, "other")));
     });
 }
@@ -315,7 +321,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_11(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.HOLIDAY_SOURCE.IS_HOLIDAY", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::holiday_source>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::holiday_source>(self.get()).is_holiday(xsigma_xll::argument<demo::date>(a0, "d")));
     });
 }
@@ -326,7 +332,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_12(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.WEEKEND_RULE.IS_WEEKEND", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::weekend_rule>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::weekend_rule>(self.get()).is_weekend(xsigma_xll::argument<demo::date>(a0, "d")));
     });
 }
@@ -348,7 +354,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_14(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.IS_HOLIDAY", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::exchange_calendar>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::exchange_calendar>(self.get()).is_holiday(xsigma_xll::argument<demo::date>(a0, "d")));
     });
 }
@@ -359,7 +365,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_15(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.IS_WEEKEND", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::exchange_calendar>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::exchange_calendar>(self.get()).is_weekend(xsigma_xll::argument<demo::date>(a0, "d")));
     });
 }
@@ -370,7 +376,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_16(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.IS_BUSINESS_DAY", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::exchange_calendar>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::exchange_calendar>(self.get()).is_business_day(xsigma_xll::argument<demo::date>(a0, "d")));
     });
 }
@@ -381,7 +387,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_17(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.EXCHANGE_CALENDAR.LABEL", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::exchange_calendar>(object);
         return xsigma_xll::result<std::string>(xsigma_capi::get<const demo::exchange_calendar>(self.get()).label());
     });
 }
@@ -414,7 +420,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_19(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.ADD", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result(std::shared_ptr<demo::point>(new demo::point(xsigma_capi::get<const demo::point>(self.get()).operator+(*xsigma_xll::argument<std::shared_ptr<const demo::point>>(a0, "o")))));
     });
 }
@@ -425,7 +431,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_20(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.NEGATE", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result(std::shared_ptr<demo::point>(new demo::point(xsigma_capi::get<const demo::point>(self.get()).operator-())));
     });
 }
@@ -436,7 +442,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_21(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.EQUAL_TO", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result<bool>(xsigma_capi::get<const demo::point>(self.get()).operator==(*xsigma_xll::argument<std::shared_ptr<const demo::point>>(a0, "arg0")));
     });
 }
@@ -447,7 +453,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_22(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.TO_STRING", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result<std::string>(xsigma_capi::get<const demo::point>(self.get()).to_string());
     });
 }
@@ -458,7 +464,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_23(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.NORM", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::point>(self.get()).norm());
     });
 }
@@ -469,7 +475,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_24(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.NORMP", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::point>(self.get()).norm(xsigma_xll::argument<double>(a0, "p")));
     });
 }
@@ -490,7 +496,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_26(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.X", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::point>(self.get()).x_);
     });
 }
@@ -501,7 +507,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_27(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.POINT.Y", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::point>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::point>(self.get()).y_);
     });
 }
@@ -625,7 +631,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_37(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.SIZE", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::vector_d>(object);
         return xsigma_xll::result<std::size_t>(xsigma_capi::get<const demo::vector_d>(self.get()).size());
     });
 }
@@ -636,7 +642,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_38(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.GET", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::vector_d>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::vector_d>(self.get()).get(xsigma_xll::argument<std::size_t>(a0, "i")));
     });
 }
@@ -647,7 +653,7 @@ XSIGMA_XLL_EXPORT xsigma_xll::cell* XSIGMA_XLL_CALL demo_xll_39(const xsigma_xll
 {
     return xsigma_xll::finish("DEMO.VECTOR_D.SUM", [&]() -> xsigma_xll::table
     {
-        const auto self = xsigma_xll::self(object);
+        const auto self = xsigma_xll::self<demo::vector_d>(object);
         return xsigma_xll::result<double>(xsigma_capi::get<const demo::vector_d>(self.get()).sum());
     });
 }
@@ -716,10 +722,10 @@ const std::vector<function_info>& functions()
         {"demo_xll_4", "DEMO.SHAPE.COLOR", "", false, false, {{"shape", "Object made by another cell: shape."}}},
         {"demo_xll_5", "DEMO.CIRCLE.NEW", "New object: circle.", false, false, {{"radius", "(optional)"}, {"c", "(optional) One of RED, GREEN, BLUE."}}},
         {"demo_xll_6", "DEMO.CIRCLE.FROM_STRING", "Reads a radius such as \"2.5\". Raises: std::invalid_argument when text is not a number.", false, false, {{"text", "text"}, {"c", "(optional) One of RED, GREEN, BLUE."}}},
-        {"demo_xll_7", "DEMO.CIRCLE.AREA", "", false, false, {{"circle", "Object made by another cell: circle."}}},
-        {"demo_xll_8", "DEMO.CIRCLE.NAME", "", false, false, {{"circle", "Object made by another cell: circle."}}},
-        {"demo_xll_9", "DEMO.CIRCLE.RADIUS", "", false, false, {{"circle", "Object made by another cell: circle."}}},
-        {"demo_xll_10", "DEMO.CIRCLE.EQUAL_TO", "", false, false, {{"circle", "Object made by another cell: circle."}, {"other", "other"}}},
+        {"demo_xll_7", "DEMO.CIRCLE.AREA", "", false, false, {{"circle", "Object made by another cell or its text: circle."}}},
+        {"demo_xll_8", "DEMO.CIRCLE.NAME", "", false, false, {{"circle", "Object made by another cell or its text: circle."}}},
+        {"demo_xll_9", "DEMO.CIRCLE.RADIUS", "", false, false, {{"circle", "Object made by another cell or its text: circle."}}},
+        {"demo_xll_10", "DEMO.CIRCLE.EQUAL_TO", "", false, false, {{"circle", "Object made by another cell or its text: circle."}, {"other", "other"}}},
         {"demo_xll_11", "DEMO.HOLIDAY_SOURCE.IS_HOLIDAY", "", false, false, {{"holiday_source", "Object made by another cell: holiday_source."}, {"d", "d"}}},
         {"demo_xll_12", "DEMO.WEEKEND_RULE.IS_WEEKEND", "", false, false, {{"weekend_rule", "Object made by another cell: weekend_rule."}, {"d", "d"}}},
         {"demo_xll_13", "DEMO.EXCHANGE_CALENDAR.NEW", "New object: exchange_calendar.", false, false, {}},

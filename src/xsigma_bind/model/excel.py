@@ -82,6 +82,40 @@ def rank(t: TypeRef) -> int:
     return 9
 
 
+def text_factory(cls: Class) -> Function | None:
+    """The ``from_string`` that makes an object of ``cls`` from text, if there is one.
+
+    Excel accepts that text wherever an object of the class is expected (``"3M"`` for a tenor),
+    so a formula needs no cell that makes the object first. The method must be public and
+    static, take the text and nothing else that C++ does not default, and return the class
+    itself, by value or as a shared pointer: ``DayCountFraction("ACT/360")`` in Python is the
+    same rule.
+    """
+    for m in cls.methods:
+        t = m.returns
+        makes = (
+            t.category == "shared_ptr"
+            and not t.ref
+            and t.args[0].name == cls.qualname
+            or t.category == "record"
+            and not t.ref
+            and t.name == cls.qualname
+        )
+        if (
+            m.name == "from_string"
+            and m.kind == "static"
+            and m.access == "public"
+            and not m.override_only
+            and selected(m.only, "excel")
+            and makes
+            and m.params
+            and m.params[0].type.category in ("string", "string_view")
+            and arities(m)[0] == 1
+        ):
+            return m
+    return None
+
+
 def _problem(t: TypeRef, result: bool, index: TypeIndex) -> str:
     if t.category == "void":
         return ""
@@ -174,6 +208,10 @@ class _Planner:
         groups: dict[str, list[Function]] = {}
         for fn in fns:
             if not self.usable(fn, cls.qualname if cls else self.module.namespace):
+                continue
+            if fn.introduced and fn.excel and fn.inherited_from in self.index.classes:
+                # `using Base::f` repeats a method whose Excel name is fixed and that
+                # the exposed base already provides under that name.
                 continue
             name = fn.exposed_name
             if fn.kind == "constructor":

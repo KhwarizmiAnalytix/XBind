@@ -22,7 +22,7 @@ from xsigma_bind.model.api import (
     TypeIndex,
     TypeRef,
 )
-from xsigma_bind.model.excel import ExcelFunction, plan_excel, rank
+from xsigma_bind.model.excel import ExcelFunction, plan_excel, rank, text_factory
 
 INT, DOUBLE = TypeRef("builtin", "int"), TypeRef("builtin", "double")
 VOID = TypeRef("void", "void")
@@ -119,9 +119,106 @@ def test_two_functions_with_one_name() -> None:
     assert any("two Excel functions would be called M.THING.X" in e for e in errors)
 
 
+def test_using_a_base_method_with_a_fixed_name_adds_no_second_function() -> None:
+    """``using Base::f`` in a derived class repeats ``f``; its Excel name is the base's."""
+    fixed = method("roll", INT, excel="M.ROLL_BY_LABEL")
+    base = Class("m::base", "base", "base", "m.h", methods=[fixed], default_constructible=True)
+    repeated = method("roll", INT, excel="M.ROLL_BY_LABEL")
+    repeated.introduced = True
+    repeated.inherited_from = "m::base"
+    own = method("roll", DOUBLE, INT, excel="M.DERIVED.ROLL")
+    derived = Class(
+        "m::derived",
+        "derived",
+        "derived",
+        "m.h",
+        methods=[own, repeated],
+        default_constructible=True,
+    )
+    module = Module(name="M", namespace="m", prefix="M", classes=[base, derived])
+    sink = DiagnosticSink()
+    functions, _ = plan_excel(module, TypeIndex(module), sink)
+    assert not sink.errors
+    assert sorted(f.name for f in functions if f.kind == "method") == [
+        "M.DERIVED.ROLL",
+        "M.ROLL_BY_LABEL",
+    ]
+
+
 def test_rank() -> None:
     vector = TypeRef("vector", "std::vector<int>", args=[INT])
     pair = TypeRef("tuple", "std::pair<int, int>", args=[INT, INT])
     assert [rank(t) for t in (INT, pair, vector)] == [0, 1, 1]
     table = TypeRef("vector", "", args=[pair])
     assert rank(table) == 2 and rank(TypeRef("vector", "", args=[table])) == 9
+
+
+TEXT = TypeRef("string_view", "std::string_view")
+THING = TypeRef("record", "m::thing", name="m::thing")
+SHARED_THING = TypeRef(
+    "shared_ptr", "std::shared_ptr<const m::thing>", args=[THING], const=False
+)
+
+
+def from_string(
+    *params: TypeRef,
+    returns: TypeRef = THING,
+    kind: str = "static",
+    access: str = "public",
+    only: tuple[str, ...] = (),
+    defaults: int = 0,
+) -> Function:
+    """A ``from_string`` taking ``params``; the last ``defaults`` of them have a default."""
+    first_default = len(params) - defaults
+    return Function(
+        "from_string",
+        "from_string",
+        kind,
+        [
+            Param(f"p{i}", t, default="{}" if i >= first_default else None)
+            for i, t in enumerate(params)
+        ],
+        returns,
+        access=access,
+        only=list(only),
+    )
+
+
+def thing_with(*methods: Function) -> Class:
+    return Class("m::thing", "thing", "thing", "m.h", methods=list(methods))
+
+
+def test_a_class_made_from_text_can_be_given_as_text() -> None:
+    by_value = from_string(TEXT)
+    assert text_factory(thing_with(by_value)) is by_value
+    shared = from_string(TEXT, returns=SHARED_THING)
+    assert text_factory(thing_with(shared)) is shared
+    # C++ fills in what the text does not give
+    more = from_string(TEXT, INT, defaults=1)
+    assert text_factory(thing_with(more)) is more
+    named = from_string(TypeRef("string", "const std::string&", const=True, ref="lvalue"))
+    assert text_factory(thing_with(named)) is named
+
+
+def test_what_is_not_made_from_text_is_not_given_as_text() -> None:
+    for fn in (
+        from_string(TEXT, INT),  # needs a second argument
+        from_string(INT),  # not text
+        from_string(TEXT, returns=INT),  # makes something else
+        from_string(TEXT, returns=TypeRef("record", "m::other", name="m::other")),
+        from_string(
+            TEXT,
+            returns=TypeRef(
+                "shared_ptr",
+                "std::shared_ptr<m::other>",
+                args=[TypeRef("record", "m::other", name="m::other")],
+            ),
+        ),
+        from_string(TEXT, kind="method"),  # not static
+        from_string(TEXT, access="protected"),
+        from_string(TEXT, only=("python",)),  # not for Excel
+        from_string(),
+    ):
+        assert text_factory(thing_with(fn)) is None, fn
+    assert text_factory(thing_with(from_string(TEXT, only=("excel", "python")))) is not None
+    assert text_factory(thing_with()) is None

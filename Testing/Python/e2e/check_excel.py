@@ -59,6 +59,28 @@ def check_values() -> None:
     assert call("DEMO.DOUBLE_TENOR", CellError("#DIV/0!")) == "#DIV/0!"  # passed on
 
 
+def check_text_for_an_object(circle: str, area: float) -> None:
+    """A circle is made from text (``circle::from_string``), so its text can stand for it."""
+    assert call("DEMO.CIRCLE.RADIUS", "2.5") == 2.5  # the object that a method is called on
+    assert call("DEMO.CIRCLE.AREA", "2") == area  # the same as the circle of radius 2
+    assert call("DEMO.CIRCLE.EQUAL_TO", "2.5", "2.5") is True  # an argument
+    assert call("DEMO.CIRCLE.EQUAL_TO", circle, "2") is True  # beside an object of a cell
+    assert call("DEMO.CIRCLE.EQUAL_TO", "2", circle) is True
+    assert call("DEMO.CIRCLE.EQUAL_TO", circle, "3") is False
+    assert call("DEMO.CIRCLE.EQUAL_TO", call("DEMO.CIRCLE.NEW", 2.5, cell=(1, 3)), "2.5")
+    # text makes the class that has the from_string: shape has none, so it wants an object
+    fails('no object called "2.5"', "DEMO.SHAPE.COLOR", "2.5")
+    fails("object: not a radius: 2.5x", "DEMO.CIRCLE.RADIUS", "2.5x")
+    fails("other: not a radius: 2.5x", "DEMO.CIRCLE.EQUAL_TO", circle, "2.5x")
+    assert call("DEMO.CIRCLE.RADIUS", "tall") == VALUE  # the message of std::stod varies
+    fails("a value is missing", "DEMO.CIRCLE.RADIUS", "")
+    fails("a value is missing", "DEMO.CIRCLE.EQUAL_TO", circle, None)
+    # The text of an object stays the name of one, so a wrong name is not read as a radius.
+    fails('no object called "circle:99"', "DEMO.CIRCLE.EQUAL_TO", circle, "circle:99")
+    # A class that no text makes still wants an object.
+    fails('no object called "2"', "DEMO.POINT.NORM", "2")
+
+
 def check_objects() -> None:
     circle = call("DEMO.CIRCLE.NEW", 2.0, "green", cell=(1, 1))
     assert circle.startswith("circle:")
@@ -78,6 +100,7 @@ def check_objects() -> None:
     fails("c: expected one of RED, GREEN, BLUE", "DEMO.CIRCLE.NEW", 1.0, "PINK")
     fails("expected demo::point, got demo::circle", "DEMO.POINT.NORM", circle)
     fails('no object called "circle:99"', "DEMO.CIRCLE.AREA", "circle:99")
+    check_text_for_an_object(circle, area)
     assert abs(call("DEMO.TOTAL_AREA", [[circle, unit, None]]) - 1.25 * area) < 1e-12
 
     point = call("DEMO.POINT.NEW", 3, 4, cell=(2, 1))

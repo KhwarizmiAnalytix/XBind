@@ -28,8 +28,8 @@ from xsigma_bind.backends.capi import RUNTIME as CAPI_RUNTIME
 from xsigma_bind.backends.capi import object_support, storage
 from xsigma_bind.diagnostics import BindError, DiagnosticSink
 from xsigma_bind.model import naming
-from xsigma_bind.model.api import Class, Module, Param, TypeIndex, TypeRef
-from xsigma_bind.model.excel import ExcelFunction, plan_excel
+from xsigma_bind.model.api import Class, Function, Module, Param, TypeIndex, TypeRef
+from xsigma_bind.model.excel import ExcelFunction, plan_excel, text_factory
 from xsigma_bind.model.lowering import assigned_type
 from xsigma_bind.model.value_kinds import (
     accepts_date_serial,
@@ -105,6 +105,25 @@ class _Writer:
             "};",
         ]
 
+    def text_object(self, cls: Class, factory: Function) -> list[str]:
+        """How the runtime makes an object of ``cls`` from the text of a cell."""
+        q = cls.qualname
+        made = f"{q}::from_string(text)"
+        # An object that a formula makes is its own, so not read-only: drop a const that C++ added.
+        make = (
+            f"std::make_shared<{q}>({made})"
+            if factory.returns.category == "record"
+            else f"std::const_pointer_cast<{q}>({made})"
+        )
+        return [
+            "template <>",
+            f"struct text_object<{q}>",
+            "{",
+            "    static constexpr bool available = true;",
+            f"    static std::shared_ptr<{q}> make(const std::string& text) {{ return {make}; }}",
+            "};",
+        ]
+
     def is_object(self, t: TypeRef) -> bool:
         return t.category == "record" and self.index.classes[t.name].kind == "handle"
 
@@ -163,28 +182,35 @@ class _Writer:
     # ------------------------------------------------------------- functions
     def call(self, fn: ExcelFunction, n: int, cells: list[str]) -> list[str]:
         src = fn.overloads[n]
-        args = ", ".join(
-            self.argument(p, c) for p, c in zip(src.params[:n], cells, strict=False)
-        )
         q = fn.cls.qualname if fn.cls else ""
         owner = "made" if fn.kind == "new" else "self->owner"
-        kept = [
-            (
-                f"{_RT}::keep({owner}, {_XL}::pointer<const {p.type.name}>"
-                f"({c}, {_quote(p.name or c)}));"
-            )
-            for p, c in zip(src.params[:n], cells, strict=False)
-            if p.kept and p.type.category == "record"
-        ]
+        # An argument that C++ refers to is read once: the call and the object that keeps it must
+        # get the same object, which matters when the cell holds the text that makes it.
+        held: list[str] = []
+        kept: list[str] = []
+        given: list[str] = []
+        for i, (p, c) in enumerate(zip(src.params[:n], cells, strict=False)):
+            if p.kept and p.type.category == "record":
+                const = "const " if p.type.const or not p.type.ref else ""
+                held.append(
+                    f"const auto kept{i} = {_XL}::argument<std::shared_ptr<{const}"
+                    f"{p.type.name}>>({c}, {_quote(p.name or c)});"
+                )
+                kept.append(f"{_RT}::keep({owner}, kept{i});")
+                given.append(f"*kept{i}")
+            else:
+                given.append(self.argument(p, c))
+        args = ", ".join(given)
         if fn.kind == "new":
             return [
+                *held,
                 f"auto made = std::make_shared<{q}>({args});",
                 *kept,
                 f"return {_XL}::result(made);",
             ]
         if fn.kind == "method":
             const = "const " if src.const else ""
-            return kept + self.result(
+            return [*held, *kept] + self.result(
                 src.returns,
                 f"{_RT}::get<{const}{q}>(self.get()).{src.name}({args})",
                 "self",
@@ -203,7 +229,10 @@ class _Writer:
             f"const {_XL}::cell* {c}"
             for c in [*(["object"] if has_self else []), *cells]
         )
-        body = [f"const auto self = {_XL}::self(object);"] if has_self else []
+        body: list[str] = []
+        if has_self:
+            assert fn.cls is not None
+            body.append(f"const auto self = {_XL}::self<{fn.cls.qualname}>(object);")
         if fn.kind == "get":
             assert fn.member is not None and fn.cls is not None
             place = (
@@ -267,10 +296,12 @@ class _Writer:
         required = min(fn.overloads, default=0)
         help_: list[tuple[str, str]] = []
         if has_self and fn.cls is not None:
+            by_text = fn.cls.kind == "handle" and text_factory(fn.cls) is not None
             help_.append(
                 (
                     fn.cls.exposed_name,
-                    f"Object made by another cell: {fn.cls.exposed_name}.",
+                    f"Object made by another cell{' or its text' if by_text else ''}: "
+                    f"{fn.cls.exposed_name}.",
                 )
             )
         for i, p in enumerate(fn.params):
@@ -332,6 +363,8 @@ class _Writer:
             for c in m.classes:
                 if c.kind == "value" and (c.value_kind or "") in value_kinds():
                     out += self.value_class(c)
+                elif c.kind == "handle" and (factory := text_factory(c)) is not None:
+                    out += self.text_object(c, factory)
         out += [f"}}  // namespace {_XL}", ""]
         entries = []
         for i, fn in enumerate(self.functions):
