@@ -834,7 +834,7 @@ function(_xsigma_bind_find_csharp)
   message("  C# compiler         : ${_command} (${_csc_version}), ${_runtime}")
 endfunction()
 
-# C#: ${_csharp_dir}/<module>.dll with the classes, next to the C ABI library and the shared
+# C#: ${_csharp_dir}/<module>.dll (<module>_net.dll if a native library of the module has that name on Windows) with the classes, next to the C ABI library and the shared
 # libraries it needs.
 macro(_xsigma_bind_csharp target)
   _xsigma_bind_find_csharp()
@@ -864,7 +864,23 @@ macro(_xsigma_bind_csharp target)
     file(GENERATE OUTPUT "${_cs_import_file}" CONTENT "${_cs_text}")
     set(_cs_import_args "@${_cs_import_file}")
   endif()
-  set(_assembly "${_csharp_dir}/${_module_id}.dll")
+  # The native libraries are copied next to the assembly. On Windows a library of the same
+  # name (DateTime.dll beside datetime.dll) would replace it, so the assembly is then
+  # called <module>_net.dll.
+  set(_assembly_id "${_module_id}")
+  if(WIN32)
+    foreach(_lib IN LISTS _own)
+      get_target_property(_lib_name ${_lib} OUTPUT_NAME)
+      if(NOT _lib_name)
+        set(_lib_name "${_lib}")
+      endif()
+      string(TOLOWER "${_lib_name}" _lib_name)
+      if(_lib_name STREQUAL "${_module_id}")
+        set(_assembly_id "${_module_id}_net")
+      endif()
+    endforeach()
+  endif()
+  set(_assembly "${_csharp_dir}/${_assembly_id}.dll")
   # The shared libraries the C ABI library needs, in the order to load them.
   set(_native "$<TARGET_FILE:${target}_capi>")
   set(_names)
