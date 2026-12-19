@@ -179,6 +179,7 @@ class _Java:
     ) -> None:
         self.module = module
         self.index = index
+        self.options = options
         self.sink = DiagnosticSink()
         self.plans: dict[str, Plan] = {
             m.name: make_plan(m, index) for m in [*index.imported, module]
@@ -1133,7 +1134,7 @@ class _Java:
         )
         folder = "src/" + package.replace(".", "/")
         out = [
-            GeneratedFile(f"{folder}/{n}.java", banner + text)
+            self.options.source(f"{folder}/{n}.java", banner + text)
             for n, text in files.items()
         ]
         if not self.index.imported:

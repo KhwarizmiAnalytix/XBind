@@ -1149,7 +1149,7 @@ class _Generator:
             GeneratedFile(
                 "cpp/xsigma_bind_runtime.h", RUNTIME.read_text(encoding="utf-8")
             ),
-            GeneratedFile(
+            self.options.source(
                 "cpp/xsigma_bind_casters.h",
                 env.get_template("casters.h.j2").render(
                     ctx, includes=includes, casters=casters
@@ -1158,14 +1158,14 @@ class _Generator:
         ]
         for hv in headers.values():
             files.append(
-                GeneratedFile(
+                self.options.source(
                     f"cpp/{hv.id}.cpp",
                     env.get_template("header.cpp.j2").render(ctx, h=hv),
                 )
             )
         top_enums = [name for hv in headers.values() for name, _ in hv.enums]
         files.append(
-            GeneratedFile(
+            self.options.source(
                 "cpp/module.cpp",
                 env.get_template("module.cpp.j2").render(
                     ctx,
@@ -1203,7 +1203,7 @@ class _Generator:
             }
         )
         files.append(
-            GeneratedFile(
+            self.options.source(
                 f"{pkg_dir}/__init__.py",
                 env.get_template("__init__.py.j2").render(
                     ctx,

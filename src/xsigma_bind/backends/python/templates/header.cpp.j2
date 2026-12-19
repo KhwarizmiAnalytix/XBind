@@ -7,6 +7,9 @@
 
 #include <exception>
 #include <utility>
+{% if h.classes | selectattr("cls.buffer") | list %}
+#include <limits>
+{% endif %}
 
 #include "{{ h.header }}"
 {% for inc in h.includes %}
@@ -29,6 +32,9 @@ struct type_caster<{{ type }}> : {{ caster }}
 namespace py  = pybind11;
 namespace xsb = xsigma_bind;
 
+{% if h.classes | selectattr("cls.buffer") | list %}
+{% include "matrix_buffer.h.j2" %}
+{% endif %}
 {% for v in h.classes if v.trampoline %}
 namespace
 {
@@ -49,7 +55,7 @@ using xsb_class_{{ v.id }} = py::class_<{{ v.holder_args }}>;
 
 void xsb_declare_{{ v.id }}(py::module_& m)
 {
-    xsb_class_{{ v.id }} cls({{ v.scope }}, "{{ v.py_name }}", {{ v.doc }});
+    xsb_class_{{ v.id }} cls({{ v.scope }}, "{{ v.py_name }}", {{ v.doc }}{% if v.cls.buffer %}, py::buffer_protocol(){% endif %});
 {% for e in v.nested_enums %}
     {{ e }}
 {% endfor %}
@@ -58,6 +64,9 @@ void xsb_declare_{{ v.id }}(py::module_& m)
 void xsb_define_{{ v.id }}(py::module_& m)
 {
     auto cls = py::reinterpret_borrow<xsb_class_{{ v.id }}>({{ v.scope }}.attr("{{ v.py_name }}"));
+{% if v.cls.buffer %}
+    cls.def_buffer(&xsb_matrix_buffer<{{ v.cls.qualname }}, {{ "true" if v.cls.buffer == "row_major" else "false" }}>);
+{% endif %}
 {% for line in v.members %}
     {{ line }}
 {% endfor %}

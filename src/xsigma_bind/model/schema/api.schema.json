@@ -175,6 +175,7 @@
         "kind": {"enum": ["handle", "value", "exception"]},
         "exception_base": {"type": "string"},
         "value_kind": {"type": ["string", "null"]},
+        "buffer": {"enum": ["row_major", "column_major", null]},
         "bases": {"type": "array", "items": {"$ref": "#/$defs/base"}},
         "abstract": {"type": "boolean"},
         "extensible": {"type": "boolean"},

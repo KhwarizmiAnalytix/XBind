@@ -9,7 +9,9 @@ import os
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 from conftest import FIXTURES, needs_libclang
@@ -19,6 +21,11 @@ from xsigma_bind import project
 from xsigma_bind.cli import main
 from xsigma_bind.diagnostics import BindError
 from xsigma_bind.frontend.headers import digest
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
 
 LIBRARY = """cmake_minimum_required(VERSION 3.20)
 # project(Wrong VERSION 9.9.9)
@@ -91,6 +98,24 @@ def test_config_is_kept_and_files_follow_it(repo: Path) -> None:
     pyproject = (repo / "bindings" / "pyproject.toml").read_text(encoding="utf-8")
     assert 'dependencies = ["khwarizmi-base==2.0"]' in pyproject
     assert 'BINDINGS_LANGUAGES = "python"' in pyproject  # a wheel needs no JDK
+    wheel = tomllib.loads(pyproject)["tool"]["cibuildwheel"]
+    assert wheel["test-command"] == 'python -c "import khwarizmi.demo"'
+    assert not (config.parent / "pom.xml").exists()
+
+
+def test_maven_coordinates_and_dependencies(repo: Path) -> None:
+    config = project.infer(repo, {})
+    config.languages = ["java"]
+    config.dependencies = {"other.org.base_lib": "2.4.1"}
+    files = project.render(config)
+    assert "pyproject.toml" not in files
+    pom = ET.fromstring(files["pom.xml"])
+    assert pom.findtext("{*}groupId") == "khwarizmi"
+    assert pom.findtext("{*}artifactId") == "khwarizmi-demo"
+    assert pom.findtext("{*}version") == "1.2.3"
+    dependency = pom.find("{*}dependencies/{*}dependency")
+    assert dependency is not None
+    assert [e.text for e in dependency] == ["other.org", "other-org-base-lib", "2.4.1"]
 
 
 def test_other_languages(repo: Path) -> None:
@@ -229,6 +254,48 @@ def test_digest_ignores_line_endings(tmp_path: Path) -> None:
     assert digest([tmp_path / "a"], ["missing.h"]) == ""
     assert digest([tmp_path / "missing", tmp_path / "a"], ["x.h"]) == digest(
         [tmp_path / "a"], ["x.h"]
+    )
+
+
+@pytest.mark.e2e
+def test_generated_wheel_imports(repo: Path, tmp_path: Path) -> None:
+    project.init(repo, {})
+    (repo / "bindings" / "license-header.txt").write_text(
+        "Example notice", encoding="utf-8"
+    )
+    wheel_dir = tmp_path / "wheelhouse"
+    wheel_dir.mkdir()
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from scikit_build_core.build import build_wheel; build_wheel(sys.argv[1])",
+            str(wheel_dir),
+        ],
+        cwd=repo / "bindings",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    (wheel,) = wheel_dir.glob("*.whl")
+    site = tmp_path / "unpacked"
+    with ZipFile(wheel) as package:
+        package.extractall(site)
+    assert (site / "khwarizmi" / "demo" / "api.json").is_file()
+    assert (
+        (site / "khwarizmi" / "demo" / "__init__.py")
+        .read_text("utf-8")
+        .startswith("# Example notice\n")
+    )
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import khwarizmi.demo as d; assert d.Circle(2).radius() == 2",
+        ],
+        cwd=site,
+        check=True,
     )
 
 

@@ -392,6 +392,17 @@ def validate(
     prefix = module.prefix
     _check_module_names(module, sink)
     for cls in module.classes:
+        if cls.buffer is not None and (
+            cls.kind != "handle" or cls.buffer not in ("row_major", "column_major")
+        ):
+            sink.error(
+                f"{cls.qualname} cannot export a dense matrix buffer "
+                f"with kind '{cls.kind}' and layout '{cls.buffer}'",
+                cls.location.file,
+                cls.location.line,
+                hint=f"use {prefix}_BUFFER(row_major) or {prefix}_BUFFER(column_major) "
+                "on a handle class with stable storage",
+            )
         if cls.kind == "value":
             _check_value_class(cls, sink, prefix)
         if cls.kind != "handle":

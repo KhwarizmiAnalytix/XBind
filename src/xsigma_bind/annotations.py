@@ -20,7 +20,7 @@ FLAG_TAGS = frozenset(
     {"expose", "hide", "property", "threadsafe", "extensible", "nullable", "kept"}
 )
 #: Tags written as ``tag=value``.
-VALUE_TAGS = frozenset({"name", "excel", "only", "value"})
+VALUE_TAGS = frozenset({"name", "excel", "only", "value", "buffer"})
 
 #: Languages accepted by ``only=``.
 LANGUAGES = ("python", "capi", "csharp", "java", "excel")
@@ -39,6 +39,7 @@ class Annotations:
     excel: str | None = None
     only: list[str] = field(default_factory=list)
     value: str | None = None
+    buffer: str | None = None
     #: Problems found while reading the strings (unknown tag, bad value).
     problems: list[str] = field(default_factory=list)
 

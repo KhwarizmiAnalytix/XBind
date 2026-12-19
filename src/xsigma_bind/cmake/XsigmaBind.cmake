@@ -15,7 +15,8 @@
 # the jars of those dependencies [IMPORT_ASSEMBLIES <dll>...]  # C#: the
 # assemblies of those dependencies [EXTENSIONS_DIR <dir>]                #
 # default: bindings/extensions if it exists [TEMPLATES_DIR  <dir>] # default:
-# bindings/templates if it exists [OUTPUT_DIR   <dir>] # default:
+# bindings/templates if it exists [LICENSE_HEADER <file>] # optional plain text
+# for generated source files [OUTPUT_DIR   <dir>] # default:
 # ${CMAKE_CURRENT_BINARY_DIR}/xsigma_bind [INSTALL]) # install the package
 # (component: the language)
 #
@@ -288,6 +289,7 @@ function(xsigma_add_bindings target)
       VERSION
       EXTENSIONS_DIR
       TEMPLATES_DIR
+      LICENSE_HEADER
       OUTPUT_DIR
   )
   set(_multi LANGUAGES INCLUDE_DIR HEADERS IMPORTS IMPORT_JARS IMPORT_ASSEMBLIES)
@@ -297,6 +299,12 @@ function(xsigma_add_bindings target)
   endif()
   if(NOT XSB_PREFIX)
     message(FATAL_ERROR "xsigma_add_bindings(${target}): PREFIX is required")
+  endif()
+  if(XSB_LICENSE_HEADER)
+    get_filename_component(XSB_LICENSE_HEADER "${XSB_LICENSE_HEADER}" ABSOLUTE)
+    if(NOT EXISTS "${XSB_LICENSE_HEADER}" OR IS_DIRECTORY "${XSB_LICENSE_HEADER}")
+      message(FATAL_ERROR "Invalid LICENSE_HEADER file: ${XSB_LICENSE_HEADER}")
+    endif()
   endif()
   if(NOT XSB_MODULE)
     set(XSB_MODULE "${target}")
@@ -557,6 +565,10 @@ macro(_xsigma_bind_generate _language _out)
   set(_tmpl_args)
   if(XSB_TEMPLATES_DIR)
     set(_tmpl_args --templates "${XSB_TEMPLATES_DIR}")
+  endif()
+  if(XSB_LICENSE_HEADER)
+    list(APPEND _tmpl_args --license-header "${XSB_LICENSE_HEADER}")
+    list(APPEND _ext_files "${XSB_LICENSE_HEADER}")
   endif()
   add_custom_command(
     OUTPUT ${_outputs}

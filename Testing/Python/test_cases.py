@@ -82,6 +82,9 @@ def test_types_do_not_depend_on_the_platform() -> None:
 
 def test_class_templates() -> None:
     matrix = cls("matrix_d")
+    assert matrix.buffer == "row_major"
+    assert cls("columns_view").buffer == "column_major"
+    assert cls("bit_matrix").buffer is None
     assert (matrix.alias_of or "").startswith("cases::matrix<double")
     assert {"rows", "at", "set", "size", "fill", "layout", "operator+"} <= {
         m.name for m in matrix.methods

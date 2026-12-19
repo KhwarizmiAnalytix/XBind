@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 from conftest import ROOT, libclang_problem
 
+from xsigma_bind.project.jars import merge_jars
+
 pytestmark = pytest.mark.e2e
 
 
@@ -213,7 +215,11 @@ def test_cases_in_excel(built: Path) -> None:
 
 
 def test_cases_in_java(built: Path, tmp_path: Path) -> None:
-    _java("CheckCases", [built / "cases" / "java" / "cases.jar"], tmp_path)
+    if java_home() is None:
+        pytest.skip("a JDK 21 or later is needed (JAVA_HOME)")
+    merged = tmp_path / "cases.jar"
+    merge_jars([built / "cases" / "java" / "cases.jar"], merged)
+    _java("CheckCases", [merged], tmp_path)
 
 
 def test_c_abi_behaves(built: Path) -> None:

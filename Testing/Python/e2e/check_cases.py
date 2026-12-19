@@ -8,10 +8,43 @@ from __future__ import annotations
 
 import gc
 import sys
+import weakref
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 import xsb_cases as c
+
+
+def check_matrix_buffers() -> None:
+    for matrix_type, dtype in ((c.MatrixD, np.float64), (c.Matrix8, np.float32)):
+        matrix = matrix_type(2, 3, 1.5)
+        ref = weakref.ref(matrix)
+        view = np.asarray(matrix)
+        assert view.shape == (2, 3) and view.dtype == dtype
+        assert view.flags.c_contiguous and view.flags.writeable
+        assert np.shares_memory(view, np.asarray(matrix))
+        view[1, 2] = 8
+        assert matrix.at(1, 2) == 8
+        matrix.set(0, 1, 4)
+        assert view[0, 1] == 4
+        matrix.fill(9)
+        del matrix
+        gc.collect()
+        assert ref() is not None and (view == 9).all()
+        del view
+        gc.collect()
+        assert ref() is None
+        for shape in ((0, 3), (2, 0)):
+            assert memoryview(matrix_type(*shape)).shape == shape
+
+    columns = np.asarray(c.ColumnsView())
+    assert columns.flags.f_contiguous and not columns.flags.writeable
+    assert columns.tolist() == [[1, 3, 5], [2, 4, 6]]
+    frozen = memoryview(c.frozen_matrix())
+    assert frozen.readonly and frozen[0, 1] == 7
+    raises(TypeError, "read-only", lambda: frozen.__setitem__((0, 1), 0.0))
+    raises(TypeError, "", lambda: memoryview(c.BitMatrix()))
 
 
 def raises(error: type[BaseException], text: str, call: Callable[[], Any]) -> None:

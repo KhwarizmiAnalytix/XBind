@@ -422,7 +422,7 @@ class ExcelBackend:
             warnings.warn(note, stacklevel=1)
         writer = _Writer(module, index, functions)
         return [
-            GeneratedFile(f"cpp/{writer.id}_xll.cpp", writer.source()),
+            options.source(f"cpp/{writer.id}_xll.cpp", writer.source()),
             *(
                 GeneratedFile(path, file.read_text(encoding="utf-8"))
                 for path, file in self._FIXED.items()

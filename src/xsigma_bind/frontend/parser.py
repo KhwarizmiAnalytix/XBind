@@ -500,6 +500,7 @@ class _Parser:
             exposed_name=ann.name or where.spelling,
             header=self.rel(where) or "",
             extensible=ann.extensible,
+            buffer=ann.buffer,
             abstract=bool(decl.is_abstract_record()),
             only=ann.only,
             alias_of=alias.underlying_typedef_type.get_canonical().spelling

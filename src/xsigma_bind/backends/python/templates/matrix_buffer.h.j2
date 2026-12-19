@@ -1,0 +1,41 @@
+namespace
+{
+template <typename Matrix, bool RowMajor>
+py::buffer_info xsb_matrix_buffer(Matrix& matrix)
+{
+    // The consumer keeps the exporting Python object alive. A borrowed reference
+    // (in particular a callback argument) cannot promise the same for its storage.
+    auto owner = py::cast(&matrix, py::return_value_policy::reference);
+    auto* instance = xsb::as_instance(owner);
+    if (!instance || !instance->owned)
+    {
+        throw py::buffer_error("cannot export a borrowed matrix");
+    }
+
+    auto* data = matrix.data();
+    using element = std::remove_pointer_t<decltype(data)>;
+    using scalar  = std::remove_const_t<element>;
+    static_assert(std::is_arithmetic_v<scalar> && !std::is_same_v<scalar, bool>,
+                  "BUFFER requires contiguous numeric storage");
+    constexpr py::ssize_t item = sizeof(scalar);
+    constexpr auto limit = (std::numeric_limits<py::ssize_t>::max)() / item;
+    const auto rows = matrix.rows();
+    const auto cols = matrix.columns();
+    if (std::cmp_less(rows, 0) || std::cmp_less(cols, 0) ||
+        std::cmp_greater(rows, limit) || std::cmp_greater(cols, limit) ||
+        (cols && std::cmp_greater(rows, limit / static_cast<py::ssize_t>(cols))))
+    {
+        throw py::buffer_error("matrix dimensions exceed the Python buffer limit");
+    }
+    const auto r = static_cast<py::ssize_t>(rows);
+    const auto c = static_cast<py::ssize_t>(cols);
+    if (!std::cmp_equal(matrix.size(), r * c) || (!data && r && c))
+    {
+        throw py::buffer_error("matrix dimensions do not match its contiguous storage");
+    }
+    const bool readonly = std::is_const_v<element> || xsb::is_read_only(owner);
+    return py::buffer_info(const_cast<scalar*>(data), item, py::format_descriptor<scalar>::format(),
+                           2, {r, c}, {RowMajor ? c * item : item, RowMajor ? item : r * item},
+                           readonly);
+}
+}  // namespace

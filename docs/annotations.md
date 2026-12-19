@@ -21,6 +21,7 @@ no header.
 #define DATETIME_PROPERTY    __attribute__((annotate("xsigma:property")))
 #define DATETIME_THREADSAFE  __attribute__((annotate("xsigma:threadsafe")))
 #define DATETIME_VALUE(kind) __attribute__((annotate("xsigma:value=" #kind)))
+#define DATETIME_BUFFER(layout) __attribute__((annotate("xsigma:buffer=" #layout)))
 #define DATETIME_EXTENSIBLE  __attribute__((annotate("xsigma:extensible")))
 #define DATETIME_NULLABLE    __attribute__((annotate("xsigma:nullable")))
 #define DATETIME_KEPT        __attribute__((annotate("xsigma:kept")))
@@ -33,6 +34,7 @@ no header.
 #define DATETIME_PROPERTY
 #define DATETIME_THREADSAFE
 #define DATETIME_VALUE(kind)
+#define DATETIME_BUFFER(layout)
 #define DATETIME_EXTENSIBLE
 #define DATETIME_NULLABLE
 #define DATETIME_KEPT
@@ -75,9 +77,29 @@ parse.
 | `PROPERTY` | A getter becomes a property; a matching `set_<name>(x)` makes it writable. |
 | `THREADSAFE` | Safe to call concurrently. Registered thread-safe in Excel; in Python the call runs without the GIL, so C++ worker threads it starts can call script overrides. On a class, it applies to every member. |
 | `VALUE(kind)` | Converted to a native type rather than wrapped (see below). |
+| `BUFFER(layout)` | Export a dense handle as a two-dimensional Python buffer. Choose `row_major` or `column_major`. |
 | `EXTENSIBLE` | Scripts may subclass it. Needs a virtual destructor and must not be `final`. More than three pure-virtual methods triggers a warning. So does a `noexcept` virtual method: C++ cannot pass on an error raised by the script, so the process ends. |
 | `NULLABLE` | On a `std::shared_ptr` parameter: the caller may pass nothing (`None`, `null`, an empty cell). Otherwise that is an error before C++ is called. A default of `nullptr` implies it. |
 | `KEPT` | On a reference or pointer parameter: the object stores it, so the bindings keep the argument alive as long as the object. A `std::shared_ptr` needs no annotation. |
+
+## Dense matrices in Python
+
+```cpp
+using matrix_d LA_EXPOSE LA_BUFFER(row_major) = matrix<double>;
+```
+
+The C++ type must provide public `rows()`, `columns()`, `size()` (number of elements)
+and `data()` (pointer to contiguous arithmetic elements, excluding bool). Use
+`LA_HIDE` on the pointer accessor. Methods used by the buffer can be hidden from
+all scripting languages. The annotation promises a stable allocation and shape
+for the object's lifetime, including during assignment and mutation. Do not opt in
+resizable, padded, bit-packed or externally invalidated storage.
+
+In Python, `memoryview(m)` and `numpy.asarray(m)` share the allocation and keep
+the exporting object alive. A const data pointer or a read-only handle yields a
+read-only view. Borrowed references cannot export storage. Synchronize concurrent
+writes in the application. NumPy is optional at runtime. Passing an arbitrary
+NumPy array to a C++ matrix parameter still requires an explicit conversion.
 
 ## Exceptions
 

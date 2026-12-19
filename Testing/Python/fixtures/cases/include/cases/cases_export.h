@@ -11,6 +11,7 @@
 #define CASES_PROPERTY    __attribute__((annotate("xsigma:property")))
 #define CASES_THREADSAFE  __attribute__((annotate("xsigma:threadsafe")))
 #define CASES_VALUE(kind) __attribute__((annotate("xsigma:value=" #kind)))
+#define CASES_BUFFER(layout) __attribute__((annotate("xsigma:buffer=" #layout)))
 #define CASES_EXTENSIBLE  __attribute__((annotate("xsigma:extensible")))
 #define CASES_NULLABLE    __attribute__((annotate("xsigma:nullable")))
 #define CASES_KEPT        __attribute__((annotate("xsigma:kept")))
@@ -23,6 +24,7 @@
 #define CASES_PROPERTY
 #define CASES_THREADSAFE
 #define CASES_VALUE(kind)
+#define CASES_BUFFER(layout)
 #define CASES_EXTENSIBLE
 #define CASES_NULLABLE
 #define CASES_KEPT

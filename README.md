@@ -28,16 +28,18 @@ annotated headers ──libclang──► api.json ──backends──► pytho
 | Annotation vocabulary (`xsigma:*`), front-end, `api.json` schema v1 | Done |
 | Validation: unbound types, types that cannot cross a language boundary, `auto` returns, value-kind members, names used twice, multiple-inheritance name conflicts, non-virtual diamonds, `EXTENSIBLE` rules, Excel overload names | Done |
 | Python backend (pybind11 3.x): value types, handles, enums, overloads, defaults, operators, properties, fields, callbacks, `std::optional`/`vector`/`map`, multiple inheritance, script subclasses (trampolines with `smart_holder`), registry clean-up at exit, `THREADSAFE` GIL release, template aliases, `bindings/extensions/python/` | Done |
-| One shared C++ library for several packages (`shared = true`) | Done; run so far on macOS |
+| One shared C++ library for several packages (`shared = true`) | Tested on macOS and Windows |
 | CMake `xsigma_add_bindings()`, and `xsigma-bind init`, which writes a library's packaging project | Done |
 | DateTime pilot annotations (plan phase 2) | Done in DateTime: macro block, pilot API annotated, `binding_annotations_check` in CMake and Bazel |
-| Interpreter for debugging scripts into C++ (`xsigma_add_python_interpreter()`, like `vtkpython`) | Done; run so far on macOS |
+| Interpreter for debugging scripts into C++ (`xsigma_add_python_interpreter()`, like `vtkpython`) | Tested on macOS and Windows. Debugger attachment tests skip Windows |
 | C ABI backend: objects shared between libraries, callbacks, script subclasses, errors | Done |
-| Java backend (`java.lang.foreign`): JDK 22 or later, or JDK 21 with `--enable-preview` | Done; run so far on JDK 21, macOS |
-| Excel backend: `.xll` add-in | Done; run so far in a mock Excel, not yet in Excel on Windows |
+| Java backend (`java.lang.foreign`): JDK 22 or later, or JDK 21 with `--enable-preview` | Tested on macOS and Windows |
+| Excel backend: `.xll` add-in | Tested in mock Excel and installed 64-bit Excel on Windows (290 DateTime checks across four workbooks) |
 | C# backend (`DllImport`-free function pointers over the C ABI): .NET 8 or later, no .NET Framework | Done; run so far on the .NET 10 runtime, Windows |
-| Bazel rule, wheels for several platforms (cibuildwheel), jars for several platforms, `.pyi` stubs, Maven files | Not started |
-| Zero-copy matrices (NumPy, buffers), the function registry, one test specification shared by all languages | Not started |
+| Wheel and Java packaging | Generated cibuildwheel settings and Maven POM, `merge-jars` for matching builds. Windows smoke tests passed. Cross-platform release testing remains open |
+| Bazel rule, `.pyi` stubs | Not started |
+| [Dense matrix buffers](docs/annotations.md#dense-matrices-in-python) | Zero-copy C++ to Python views via `memoryview` and NumPy |
+| The function registry, one test specification shared by all languages | Not started |
 
 ## Install
 
@@ -141,6 +143,41 @@ out: `auditwheel repair --exclude 'lib<name>.so*'`.
 
 To step from a failing Python script into the C++, build `datetimepython` and start it in a
 debugger: [docs/debugging.md](docs/debugging.md).
+
+### Build for several platforms
+
+Run `xsigma-bind init <repo>` again to refresh older packaging projects. The generated
+`bindings/pyproject.toml` includes cibuildwheel settings for standard CPython builds
+and tests that the installed module imports. Run from the library checkout so the
+parent sources are available to CMake. Each isolated build needs access to
+`xsigma-bind` and its dependencies through the configured package index or wheelhouse.
+
+```bash
+python -m cibuildwheel bindings --print-build-identifiers
+python -m cibuildwheel bindings --output-dir dist
+```
+
+For Java, build once per platform with the same sources, version and JDK. Keep
+the installed JARs in separate folders. Combine the unsigned archives before signing.
+
+```bash
+xsigma-bind merge-jars linux/datetime.jar macos/datetime.jar windows/datetime.jar --out dist/datetime.jar
+```
+
+The command checks that classes and manifests match byte for byte and rejects
+overlapping platforms. It preserves the runtime's `native/<os>-<arch>/` layout.
+The generated `bindings/pom.xml` is installed by the Java component. The group
+is the parent package and the artifact name is the Python distribution name
+(for example, `khwarizmi:khwarizmi-datetime`). Dependencies follow the same rule.
+
+### Add a project notice
+
+Put the project's plain UTF-8 notice in `bindings/license-header.txt` before configuring
+the generated packaging project. With a custom CMake project, pass
+`LICENSE_HEADER <file>` to `xsigma_add_bindings()`. The CLI equivalent is
+`xsigma-bind generate ... --license-header <file>`. Omit comment markers.
+The generator adds them and keeps its generated-file notice. Runtime files and
+handwritten extensions keep their existing headers. No license is inferred.
 
 [docs/languages.md](docs/languages.md) describes what the C++ API looks like in each language.
 

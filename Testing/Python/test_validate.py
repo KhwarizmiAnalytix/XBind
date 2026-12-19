@@ -55,6 +55,12 @@ def test_value_kind_requirements() -> None:
     assert any("unknown value kind 'money'" in e for e in errors)
 
 
+def test_invalid_matrix_layout() -> None:
+    (message,) = _errors(parse_invalid("bad_buffer"))
+    assert "inv/api.h:4:" in message and "diagonal" in message
+    assert "DEMO_BUFFER(row_major) or DEMO_BUFFER(column_major)" in message
+
+
 def test_unknown_annotation() -> None:
     errors = _errors(parse_invalid("unknown_tag"))
     assert any("unknown annotation 'xsigma:exposee'" in e for e in errors)

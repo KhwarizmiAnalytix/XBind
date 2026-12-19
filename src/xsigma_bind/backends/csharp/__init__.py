@@ -205,6 +205,7 @@ class _CSharp:
     ) -> None:
         self.module = module
         self.index = index
+        self.options = options
         self.sink = DiagnosticSink()
         self.plans: dict[str, Plan] = {
             m.name: make_plan(m, index) for m in [*index.imported, module]
@@ -1202,7 +1203,7 @@ class _CSharp:
         )
         folder = "src/" + namespace.replace(".", "/")
         out = [
-            GeneratedFile(f"{folder}/{n}.cs", banner + text)
+            self.options.source(f"{folder}/{n}.cs", banner + text)
             for n, text in files.items()
         ]
         if not self.index.imported:

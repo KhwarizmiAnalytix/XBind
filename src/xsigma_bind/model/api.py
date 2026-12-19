@@ -207,6 +207,8 @@ class Class:
     #: "handle" (shared object), "value" (converted to a native type) or "exception".
     kind: str = "handle"
     value_kind: str | None = None
+    #: Dense matrix storage exposed via the Python buffer protocol.
+    buffer: str | None = None
     #: When ``kind`` is "exception": the nearest base in ``lowering.EXCEPTIONS``.
     exception_base: str = ""
     bases: list[Base] = field(default_factory=list)

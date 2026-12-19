@@ -601,7 +601,7 @@ class CApiBackend:
 
         return [
             GeneratedFile("include/xsigma_capi.h", fixed("xsigma_capi.h")),
-            GeneratedFile(f"include/{plan.prefix}_capi.h", writer.header()),
+            options.source(f"include/{plan.prefix}_capi.h", writer.header()),
             GeneratedFile("cpp/xsigma_capi_runtime.h", fixed("xsigma_capi_runtime.h")),
-            GeneratedFile(f"cpp/{plan.prefix}_capi.cpp", writer.source()),
+            options.source(f"cpp/{plan.prefix}_capi.cpp", writer.source()),
         ]

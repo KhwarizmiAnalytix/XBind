@@ -176,6 +176,9 @@ def cmd_generate(args: argparse.Namespace) -> int:
     options = GenerateOptions(
         extensions_dir=Path(args.extensions) if args.extensions else None,
         templates_dir=Path(args.templates) if args.templates else None,
+        license_header=args.license_header.read_text(encoding="utf-8-sig")
+        if args.license_header
+        else "",
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -249,6 +252,13 @@ def cmd_init(args: argparse.Namespace) -> int:
             f"next: no header uses {config.prefix}_EXPOSE yet. Add the output of `xsigma-bind "
             f"macros {config.prefix}` to the export header and annotate the API."
         )
+    return 0
+
+
+def cmd_merge_jars(args: argparse.Namespace) -> int:
+    from xsigma_bind.project.jars import merge_jars
+
+    merge_jars(args.jars, args.out)
     return 0
 
 
@@ -373,6 +383,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--import", dest="imports", action="append")
     p.add_argument("--extensions", help="bindings/extensions directory")
     p.add_argument(
+        "--license-header",
+        type=Path,
+        help="UTF-8 plain text for generated source notices",
+    )
+    p.add_argument(
         "--templates", help="bindings/templates directory (overrides; discouraged)"
     )
     p.add_argument("-v", "--verbose", action="store_true", help="list written files")
@@ -411,6 +426,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--force", action="store_true", help="overwrite files written by hand"
     )
     p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("merge-jars", help="combine platform builds of one Java binding")
+    p.add_argument("jars", nargs="+", type=Path)
+    p.add_argument("--out", type=Path, required=True)
+    p.set_defaults(func=cmd_merge_jars)
 
     p = sub.add_parser(
         "macros", help="print the annotation macros for an export header"

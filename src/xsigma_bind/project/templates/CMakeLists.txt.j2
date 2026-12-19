@@ -79,6 +79,9 @@ set(_extensions)
 if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/extensions")
   set(_extensions EXTENSIONS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/extensions")
 endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/license-header.txt")
+  list(APPEND _extensions LICENSE_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/license-header.txt")
+endif()
 xsigma_add_bindings({{ c.target }}
   PREFIX      {{ c.prefix }}
   NAMESPACE   {{ c.namespace }}
@@ -101,6 +104,11 @@ xsigma_add_bindings({{ c.target }}
   LANGUAGES   ${BINDINGS_LANGUAGES}
   ${_extensions}
   INSTALL)
+{% if "java" in c.languages %}
+if("java" IN_LIST BINDINGS_LANGUAGES)
+  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/pom.xml" DESTINATION java COMPONENT java)
+endif()
+{% endif %}
 {% if "python" in c.languages %}
 
 # Not in a wheel build: it is a tool for this build tree.
