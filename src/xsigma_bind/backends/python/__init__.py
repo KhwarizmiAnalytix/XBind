@@ -31,7 +31,7 @@ from typing import Any, ClassVar
 import jinja2
 
 from xsigma_bind import __version__, plugins
-from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec
+from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec, abi
 from xsigma_bind.diagnostics import BindError, Diagnostic, Severity
 from xsigma_bind.model import naming
 from xsigma_bind.model.api import (
@@ -1301,6 +1301,7 @@ class _Generator:
             "package": package_name(mod),
             "ext": extension_name(mod),
             "digest": mod.headers_digest,
+            "abi": abi.expression(mod),
             "classes": sorted(c.qualname for c in classes),
             "includes": sorted({c.header for c in mod.classes}),
         }

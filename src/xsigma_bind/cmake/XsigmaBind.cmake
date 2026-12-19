@@ -1,9 +1,10 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-# xsigma_add_bindings(<target> PREFIX        <macro prefix>          # DATETIME
+# xbind_add_bindings(<target> CONFIG <xbind.toml> [overrides...])
+# xbind_add_bindings(<target> PREFIX        <macro prefix>          # DATETIME
 # (reads DATETIME_EXPOSE, ...) [NAMESPACE    <C++ namespace>]        # datetime
-# [PACKAGE      <python import name>]   # khwarizmi.datetime (default:
+# [PACKAGE      <python import name>]   # example.dates (default:
 # lower-case target) [MODULE       <module name>]          # DateTime (default:
 # <target>) [EXCEL_PREFIX <prefix>]               # DT [VERSION      <library
 # version>]      # default: PROJECT_VERSION [LANGUAGES    <lang>...] # python
@@ -81,7 +82,7 @@ set(XSIGMA_BIND_LIBCLANG
     "$ENV{XSIGMA_BIND_LIBCLANG}"
     CACHE
       FILEPATH
-      "libclang used by XsigmaBind (empty: auto-detect, see xsigma-bind info)"
+      "libclang used by XBind (empty: auto-detect, see xbind info)"
 )
 
 function(_xsigma_bind_command out_var)
@@ -279,6 +280,16 @@ function(_xsigma_bind_copy_dlls module)
   endif()
 endfunction()
 
+# In addition to the public usage requirements obtained by linking the
+# library, compile its bindings with its private definitions and options.
+function(_xbind_compile_settings binding)
+  if(NOT _scope)
+    target_compile_definitions(${binding} PRIVATE "${_def}")
+    target_compile_options(${binding} PRIVATE "${_opts}")
+    target_include_directories(${binding} PRIVATE "${_inc}")
+  endif()
+endfunction()
+
 function(xsigma_add_bindings target)
   set(_one
       PREFIX
@@ -290,12 +301,34 @@ function(xsigma_add_bindings target)
       EXTENSIONS_DIR
       TEMPLATES_DIR
       LICENSE_HEADER
+      CONFIG
       OUTPUT_DIR
   )
   set(_multi LANGUAGES INCLUDE_DIR HEADERS IMPORTS IMPORT_JARS IMPORT_ASSEMBLIES)
   cmake_parse_arguments(XSB "INSTALL" "${_one}" "${_multi}" ${ARGN})
   if(NOT TARGET ${target})
     message(FATAL_ERROR "xsigma_add_bindings: ${target} is not a target")
+  endif()
+  set(_config_args)
+  if(XSB_CONFIG)
+    if(NOT Python3_EXECUTABLE)
+      find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    endif()
+    get_filename_component(XSB_CONFIG "${XSB_CONFIG}" ABSOLUTE)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${XSB_CONFIG}")
+    _xsigma_bind_command(_config_cmd)
+    execute_process(COMMAND ${_config_cmd} config "${XSB_CONFIG}"
+                    RESULT_VARIABLE _rc OUTPUT_VARIABLE _json ERROR_VARIABLE _err)
+    if(NOT _rc EQUAL 0)
+      message(FATAL_ERROR "XBind configuration failed: ${_err}")
+    endif()
+    foreach(_key prefix namespace package version excel_prefix languages include_dir headers)
+      string(TOUPPER "${_key}" _upper)
+      if(NOT XSB_${_upper})
+        string(JSON XSB_${_upper} GET "${_json}" "${_key}")
+      endif()
+    endforeach()
+    set(_config_args "--config=${XSB_CONFIG}")
   endif()
   if(NOT XSB_PREFIX)
     message(FATAL_ERROR "xsigma_add_bindings(${target}): PREFIX is required")
@@ -422,12 +455,37 @@ function(xsigma_add_bindings target)
   endif()
   set(_inc "$<TARGET_PROPERTY:${target},${_scope}INCLUDE_DIRECTORIES>")
   set(_def "$<TARGET_PROPERTY:${target},${_scope}COMPILE_DEFINITIONS>")
-  file(
-    GENERATE
-    OUTPUT "${_flags}"
-    CONTENT
-      "$<$<BOOL:${_inc}>:-I$<JOIN:${_inc},\n-I>\n>$<$<BOOL:${_def}>:-D$<JOIN:${_def},\n-D>\n>"
-  )
+  set(_opts "$<TARGET_PROPERTY:${target},${_scope}COMPILE_OPTIONS>")
+  set(_options "${XSB_OUTPUT_DIR}/options-$<CONFIG>.rsp")
+  # Global flags are already applied to native targets by CMake. Preserve their
+  # order and pass only preprocessing and ABI settings on to libclang.
+  set(_global_flags "${CMAKE_CXX_FLAGS}")
+  separate_arguments(_global_flags NATIVE_COMMAND "${_global_flags}")
+  string(REPLACE ";" "\n" _global_flags "${_global_flags}")
+  set(_configs ${CMAKE_CONFIGURATION_TYPES} ${CMAKE_BUILD_TYPE})
+  list(REMOVE_DUPLICATES _configs)
+  foreach(_cfg IN LISTS _configs)
+    string(TOUPPER "${_cfg}" _uc)
+    set(_cfg_flags "${CMAKE_CXX_FLAGS_${_uc}}")
+    separate_arguments(_cfg_flags NATIVE_COMMAND "${_cfg_flags}")
+    string(REPLACE ";" "\n" _cfg_flags "${_cfg_flags}")
+    string(APPEND _global_flags "$<$<CONFIG:${_cfg}>:\n${_cfg_flags}>")
+  endforeach()
+  if(CMAKE_CXX_COMPILER_TARGET)
+    string(APPEND _global_flags "\n--target=${CMAKE_CXX_COMPILER_TARGET}")
+  endif()
+  if(CMAKE_SYSROOT)
+    string(APPEND _global_flags "\n--sysroot=${CMAKE_SYSROOT}")
+  endif()
+  if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES ";")
+    string(APPEND _global_flags "\n-arch\n${CMAKE_OSX_ARCHITECTURES}")
+  endif()
+  file(GENERATE OUTPUT "${_flags}"
+       CONTENT "$<$<BOOL:${_inc}>:-I$<JOIN:${_inc},\n-I>\n>$<$<BOOL:${_def}>:-D$<JOIN:${_def},\n-D>\n>"
+       CONDITION "$<COMPILE_LANGUAGE:CXX>")
+  file(GENERATE OUTPUT "${_options}"
+       CONTENT "${_global_flags}\n$<JOIN:${_opts},\n>\n"
+       CONDITION "$<COMPILE_LANGUAGE:CXX>")
   get_target_property(_std ${target} CXX_STANDARD)
   if(NOT _std)
     set(_std 20)
@@ -450,14 +508,14 @@ function(xsigma_add_bindings target)
     # "--opt=value" keeps empty values (VERBATIM drops empty separate
     # arguments).
     COMMAND
-      ${_xsb} parse "--module=${XSB_MODULE}" "--prefix=${XSB_PREFIX}"
+      ${_xsb} parse ${_config_args} "--module=${XSB_MODULE}" "--prefix=${XSB_PREFIX}"
       "--namespace=${XSB_NAMESPACE}" "--package=${XSB_PACKAGE}"
       "--excel-prefix=${XSB_EXCEL_PREFIX}" "--version=${XSB_VERSION}"
-      ${_include_args} ${_header_args} "--flags-file=${_flags}" ${_target_args}
+      ${_include_args} ${_header_args} "--flags-file=${_flags}" "--cmake-options=${_options}" ${_target_args}
       "--std=c++${_std}" ${_import_args} ${_library_args}
       "--languages=${_langs_csv}" "--out=${_api_json}"
-    DEPENDS ${_headers} ${_generator_sources} ${_imports} "${_flags}"
-    COMMENT "XsigmaBind: parsing ${XSB_MODULE} headers"
+    DEPENDS ${XSB_CONFIG} ${_headers} ${_generator_sources} ${_imports} "${_flags}" "${_options}"
+    COMMENT "XBind: parsing ${XSB_MODULE} headers"
     VERBATIM COMMAND_EXPAND_LISTS
   )
   add_custom_target(${target}_bindings_model DEPENDS "${_api_json}")
@@ -550,7 +608,7 @@ macro(_xsigma_bind_generate _language _out)
   )
   if(NOT _rc EQUAL 0)
     message(
-      FATAL_ERROR "XsigmaBind: listing ${_language} outputs failed:\n${_err}"
+      FATAL_ERROR "XBind: listing ${_language} outputs failed:\n${_err}"
     )
   endif()
   string(REPLACE "\n" ";" _rel_outputs "${_rel_outputs}")
@@ -576,7 +634,7 @@ macro(_xsigma_bind_generate _language _out)
             "${_out}" ${_import_args} ${_ext_args} ${_tmpl_args}
     # Generated modules embed imported API hashes even when their own model is unchanged.
     DEPENDS "${_api_json}" ${_imports} ${_ext_files} ${_generator_sources}
-    COMMENT "XsigmaBind: generating ${_language} bindings for ${XSB_MODULE}"
+    COMMENT "XBind: generating ${_language} bindings for ${XSB_MODULE}"
     VERBATIM COMMAND_EXPAND_LISTS
   )
 endmacro()
@@ -600,6 +658,7 @@ macro(_xsigma_bind_capi target)
     PUBLIC "$<BUILD_INTERFACE:${_capi_out}/include>"
   )
   target_link_libraries(${target}_capi PRIVATE ${target})
+  _xbind_compile_settings(${target}_capi)
   _xsigma_bind_rpath(${target}_capi "")
   _xsigma_bind_copy_dlls(${target}_capi)
   if(XSB_INSTALL)
@@ -711,7 +770,7 @@ macro(_xsigma_bind_java target)
     DEPENDS ${_outputs} ${_java_extensions} ${XSB_IMPORT_JARS} ${target}_capi
             ${_own}
     WORKING_DIRECTORY "${_java_out}"
-    COMMENT "XsigmaBind: building the Java archive of ${XSB_MODULE}"
+    COMMENT "XBind: building the Java archive of ${XSB_MODULE}"
     VERBATIM COMMAND_EXPAND_LISTS
   )
   add_custom_target(${target}_java ALL DEPENDS "${_jar}")
@@ -747,7 +806,7 @@ function(_xsigma_bind_find_csharp)
   if(NOT XSIGMA_BIND_DOTNET)
     message(
       FATAL_ERROR
-        "XsigmaBind: the C# binding needs .NET 8 or later, but no dotnet was "
+        "XBind: the C# binding needs .NET 8 or later, but no dotnet was "
         "found; install it or set DOTNET_ROOT"
     )
   endif()
@@ -773,7 +832,7 @@ function(_xsigma_bind_find_csharp)
   if(NOT _runtime)
     message(
       FATAL_ERROR
-        "XsigmaBind: the C# binding needs the .NET 8 or later runtime, and "
+        "XBind: the C# binding needs the .NET 8 or later runtime, and "
         "${_root}/shared/Microsoft.NETCore.App has none"
     )
   endif()
@@ -816,7 +875,7 @@ function(_xsigma_bind_find_csharp)
       if(NOT _xsb_csc)
         message(
           FATAL_ERROR
-            "XsigmaBind: the C# binding needs a Roslyn C# compiler: install "
+            "XBind: the C# binding needs a Roslyn C# compiler: install "
             "the .NET SDK, or set XSIGMA_BIND_CSC to a csc executable"
         )
       endif()
@@ -833,7 +892,7 @@ function(_xsigma_bind_find_csharp)
   if(NOT _rc EQUAL 0 OR NOT _csc_version MATCHES "^[4-9]\\.|^[1-9][0-9]\\.")
     message(
       FATAL_ERROR
-        "XsigmaBind: ${_command} is not a Roslyn C# compiler of version 4 or "
+        "XBind: ${_command} is not a Roslyn C# compiler of version 4 or "
         "later (it said: '${_csc_version}'); the C# binding needs C# 9"
     )
   endif()
@@ -921,7 +980,7 @@ macro(_xsigma_bind_csharp target)
     DEPENDS ${_outputs} ${_cs_extensions} ${XSB_IMPORT_ASSEMBLIES}
             ${target}_capi ${_own}
     WORKING_DIRECTORY "${_cs_out}"
-    COMMENT "XsigmaBind: building the C# assembly of ${XSB_MODULE}"
+    COMMENT "XBind: building the C# assembly of ${XSB_MODULE}"
     VERBATIM COMMAND_EXPAND_LISTS
   )
   add_custom_target(${target}_csharp ALL DEPENDS "${_assembly}")
@@ -972,6 +1031,7 @@ macro(_xsigma_bind_excel target)
     ${target}_excel PRIVATE "${_excel_out}/cpp" ${XSB_INCLUDE_DIR}
   )
   target_link_libraries(${target}_excel PRIVATE ${target})
+  _xbind_compile_settings(${target}_excel)
   if(XSB_INSTALL)
     if(_own OR _others)
       message(
@@ -1034,6 +1094,7 @@ macro(_xsigma_bind_python target)
     ${target}_python PRIVATE "${_py_out}/cpp" ${XSB_INCLUDE_DIR}
   )
   target_link_libraries(${target}_python PRIVATE ${target})
+  _xbind_compile_settings(${target}_python)
   string(REGEX REPLACE "[^/]+" ".." _to_site "${_pkg_path}")
   _xsigma_bind_rpath(${target}_python "${_to_site}")
   _xsigma_bind_copy_dlls(${target}_python)
@@ -1220,7 +1281,6 @@ function(xsigma_add_binding_tests target)
   if(NOT Python3_EXECUTABLE)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
   endif()
-  get_filename_component(_checkout "${_XSIGMA_BIND_PACKAGE_DIR}/../.." ABSOLUTE)
   get_target_property(_type ${target} TYPE)
 
   file(GLOB _python_tests "${XSB_DIRECTORY}/Python/test_*.py")
@@ -1277,7 +1337,7 @@ function(xsigma_add_binding_tests target)
               "@${_javac_file}" -d "${_classes}" ${_java_sources}
       COMMAND "${CMAKE_COMMAND}" -E touch "${_classes}/stamp.txt"
       DEPENDS ${_java_sources} ${_jars} ${target}_java "${_javac_file}"
-      COMMENT "XsigmaBind: compiling the Java tests of ${target}"
+      COMMENT "XBind: compiling the Java tests of ${target}"
       VERBATIM
     )
     add_custom_target(${target}_java_tests ALL DEPENDS "${_classes}/stamp.txt")
@@ -1324,7 +1384,7 @@ function(xsigma_add_binding_tests target)
       ${_cs_copy}
       COMMAND "${CMAKE_COMMAND}" -E touch "${_cs_tests}/copied.stamp"
       DEPENDS ${_assemblies} ${target}_csharp
-      COMMENT "XsigmaBind: gathering the C# assemblies of ${target} for its tests"
+      COMMENT "XBind: gathering the C# assemblies of ${target} for its tests"
       VERBATIM
     )
     set(_cs_outputs)
@@ -1346,7 +1406,7 @@ function(xsigma_add_binding_tests target)
           -target:exe "-out:${_dll}" "${_source}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${_cs_tests}/${_class}.stamp"
         DEPENDS "${_source}" "${_cs_tests}/copied.stamp" "${_cs_refs_file}"
-        COMMENT "XsigmaBind: compiling the C# test ${_class} of ${target}"
+        COMMENT "XBind: compiling the C# test ${_class} of ${target}"
         VERBATIM
       )
       list(APPEND _cs_outputs "${_cs_tests}/${_class}.stamp")
@@ -1366,13 +1426,12 @@ function(xsigma_add_binding_tests target)
     return()
   endif()
   file(GLOB _excel_checks "${XSB_DIRECTORY}/Excel/check_*.py")
-  set(_mock "${_checkout}/Testing/Python/e2e")
+  set(_mock "${_XSIGMA_BIND_PACKAGE_DIR}/testing")
   if(_excel_checks AND NOT EXISTS "${_mock}/mock_excel.py")
     message(
       WARNING
         "xsigma_add_binding_tests(${target}): ${_mock}/mock_excel.py not found, "
-        "so the Excel add-in is not tested. Install XsigmaBind editable "
-        "(pip install -e <XSigmaBind>[build])."
+        "so the Excel add-in is not tested. Reinstall XBind."
     )
     set(_excel_checks)
   endif()
@@ -1412,7 +1471,7 @@ function(xsigma_add_binding_tests target)
          "Test the Excel add-ins in the installed Excel too (starts Excel)" ON
   )
   file(GLOB _spreadsheets "${XSB_DIRECTORY}/Excel/spreadsheets/*.xlsx")
-  set(_runner "${_checkout}/tools/excel_spreadsheets/run_spreadsheets.ps1")
+  set(_runner "${_XSIGMA_BIND_PACKAGE_DIR}/testing/run_spreadsheets.ps1")
   set(_excel_app)
   if(WIN32
      AND _spreadsheets
@@ -1441,3 +1500,14 @@ function(xsigma_add_binding_tests target)
     )
   endif()
 endfunction()
+
+# Macros preserve the caller's scope for target output variables.
+macro(xbind_add_bindings)
+  xsigma_add_bindings(${ARGV})
+endmacro()
+macro(xbind_add_binding_tests)
+  xsigma_add_binding_tests(${ARGV})
+endmacro()
+macro(xbind_add_python_interpreter)
+  xsigma_add_python_interpreter(${ARGV})
+endmacro()

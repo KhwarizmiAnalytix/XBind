@@ -30,6 +30,12 @@ def fails(message: str, name: str, *args: Any) -> None:
     assert message in error, error
 
 
+def check_selection() -> None:
+    assert call("INTERPOLATOR.EVALUATE", call("INTERPOLATOR.NEW"), 4.0) == 9.0
+    assert call("INTERPOLATE", 4.0) == 9.0
+    assert call("ANNOTATED_INTERPOLATE", 4.0) == 9.0
+
+
 def check_date_inputs() -> None:
     assert call("EVENT_DAY", 12.75) == 12.75
     assert call("EVENT_DAY", "01Jan1900") == 1

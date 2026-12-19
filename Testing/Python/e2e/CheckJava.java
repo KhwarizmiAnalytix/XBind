@@ -21,6 +21,7 @@ import xsb_demo.VectorD;
 import xsb_second.Collections;
 import xsb_second.Factory;
 import xsb_second.Holder;
+import xsb_second.LeaseProbe;
 import xsb_second.UnitSquare;
 
 /** Runs against the built demo jars. With an argument, leaves a Java object registered in C++. */
@@ -94,6 +95,9 @@ public final class CheckJava {
         check(new Circle(1.0).equals(new Circle(1.0)), "equals");
         check(!new Circle(1.0).equals(new Circle(2.0)), "not equals");
         same(new Circle(1.0).hashCode(), new Circle(1.0).hashCode());
+        // from_string is also a constructor
+        check(new Circle("2.0").equals(c), "made from text");
+        same(new Circle("2.0", Color.RED).color(), Color.RED);
         Point p = new Point(3, 4);
         same(p.norm(), 5.0);
         same(p.norm(1.0), 7.0);
@@ -174,6 +178,33 @@ public final class CheckJava {
         same(seen.get(0).area(), shapes.get(0).area()); // shared, so still valid
     }
 
+    static void leases() {
+        LeaseProbe p = new LeaseProbe();
+        same(p.run(x -> {
+            Thread closer = new Thread(p::close);
+            closer.start();
+            try {
+                closer.join(5000);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+            check(!closer.isAlive(), "close blocked on an in-flight call");
+            same(LeaseProbe.live(), 1);
+            fails(IllegalStateException.class, "closed", () -> p.run(y -> y));
+            return x;
+        }), 4.0);
+        same(LeaseProbe.live(), 0);
+        LeaseProbe other = new LeaseProbe();
+        fails(IllegalStateException.class, "closed", () -> LeaseProbe.count(List.of(other, p)));
+        same(LeaseProbe.count(List.of(other, other)), 2);
+        fails(IllegalStateException.class, "callback failure", () -> other.run(x -> {
+            other.close();
+            same(LeaseProbe.live(), 1);
+            throw new IllegalStateException("callback failure");
+        }));
+        same(LeaseProbe.live(), 0);
+    }
+
     static void twoLibraries() {
         Holder h = new Holder();
         same(h.kept(), null);
@@ -214,6 +245,7 @@ public final class CheckJava {
         objects();
         javaClasses();
         collections();
+        leases();
         twoLibraries();
         System.out.println("ok");
     }

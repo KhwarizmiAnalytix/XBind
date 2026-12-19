@@ -1,8 +1,8 @@
-# {{ marker }} from xsigma-bind.toml. Do not edit.
+# {{ marker }} from {{ config_file }}. Do not edit.
 #
 # Language bindings of {{ c.target }}, built and packaged on their own:
 {% if "python" in c.languages %}
-#   pip install -e "<XsigmaBind>[build]"                (once)
+#   pip install -e "<XBind>[build]"                (once)
 #   pip install --no-build-isolation ./bindings
 # To debug a script, start this interpreter in a C++ debugger instead of `python`:
 #   cmake -S bindings -B build-debug -DCMAKE_BUILD_TYPE=Debug -DBINDINGS_LANGUAGES=python
@@ -50,16 +50,16 @@ set({{ name }} "{{ value }}" CACHE STRING "")
 {% endfor %}
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
-if(NOT XsigmaBind_DIR)
-  execute_process(COMMAND "${Python3_EXECUTABLE}" -m xsigma_bind cmake-dir
+if(NOT XBind_DIR)
+  execute_process(COMMAND "${Python3_EXECUTABLE}" -m xbind cmake-dir
                   OUTPUT_VARIABLE _xsigma_bind_dir OUTPUT_STRIP_TRAILING_WHITESPACE
                   RESULT_VARIABLE _xsigma_bind_rc)
   if(NOT _xsigma_bind_rc EQUAL 0)
-    message(FATAL_ERROR "xsigma-bind is not installed for ${Python3_EXECUTABLE}")
+    message(FATAL_ERROR "xbind is not installed for ${Python3_EXECUTABLE}")
   endif()
-  set(XsigmaBind_DIR "${_xsigma_bind_dir}")
+  set(XBind_DIR "${_xsigma_bind_dir}")
 endif()
-find_package(XsigmaBind 0.1 REQUIRED)
+find_package(XBind 0.1 REQUIRED)
 
 get_filename_component(_library_dir "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 add_subdirectory("${_library_dir}" library)
@@ -82,9 +82,12 @@ endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/license-header.txt")
   list(APPEND _extensions LICENSE_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/license-header.txt")
 endif()
-xsigma_add_bindings({{ c.target }}
+xbind_add_bindings({{ c.target }}
+  CONFIG      "${CMAKE_CURRENT_SOURCE_DIR}/{{ config_file }}"
   PREFIX      {{ c.prefix }}
+{% if c.namespace %}
   NAMESPACE   {{ c.namespace }}
+{% endif %}
   PACKAGE     {{ c.package }}
   VERSION     {{ c.version }}
   INCLUDE_DIR {% for dir in c.include %}"${_library_dir}/{{ dir }}"{{ " " if not loop.last }}{% endfor %}
@@ -113,7 +116,7 @@ endif()
 
 # Not in a wheel build: it is a tool for this build tree.
 if("python" IN_LIST BINDINGS_LANGUAGES AND NOT SKBUILD)
-  xsigma_add_python_interpreter({{ c.interpreter }} {{ c.target }})
+  xbind_add_python_interpreter({{ c.interpreter }} {{ c.target }})
 endif()
 {% endif %}
 

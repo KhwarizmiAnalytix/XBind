@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/KhwarizmiAnalytix/XsigmaBind/schema/api-v1.json",
-  "title": "XsigmaBind API model, version 1",
+  "$id": "urn:xbind:api:v1",
+  "title": "XBind API model, version 1",
   "description": "Language-independent description of a library's exposed C++ API. Fields equal to their default value are omitted.",
   "type": "object",
   "required": ["name", "prefix"],
@@ -17,6 +17,8 @@
     "generator": {"type": "string"},
     "headers": {"type": "array", "items": {"type": "string"}},
     "libraries": {"type": "object", "additionalProperties": {"type": "string"}},
+    "abi_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "abi_macros": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}},
     "headers_digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "imports": {"type": "array", "items": {"type": "string"}},
     "classes": {"type": "array", "items": {"$ref": "#/$defs/class"}},

@@ -36,7 +36,7 @@ extern "C"
 #endif
 
 /* Changes whenever this file or the packing does; see <module>_capi_version(). */
-#define XSIGMA_CAPI_VERSION 2
+#define XSIGMA_CAPI_VERSION 3
 
     enum
     {

@@ -68,14 +68,14 @@ class Weekdays extends Calendar {                       // an EXTENSIBLE class
     @Override public boolean isBusinessDay(LocalDate d) { ... }
     ...
 }
-CalendarRegistry.registerCalendar("MINE", new Weekdays());   // C++ now calls it
-LocalDate next = BusinessDayConvention.fromString("FOLLOWING,MINE").adjust(day);
+Calendar.registerCalendar("MINE", new Weekdays());           // C++ now calls it
+LocalDate next = new BusinessDayConvention("FOLLOWING,MINE").adjust(day);
 ```
 
 - It needs JDK 22 or later. A jar built with JDK 21 works on Java 21 only, with
   `--enable-preview`. Pass `--enable-native-access=ALL-UNNAMED` to avoid a warning.
 - The jar holds the native library of the platform it was built on.
-- The garbage collector frees C++ objects; `close()` frees one at once. An object that C++
+- `close()` rejects new calls immediately. Active calls retain their handles until they return. An object that C++
   passes to an overridden method by reference is closed when that method returns.
 - Changing an object that C++ returned as `const` is an `IllegalArgumentException`.
 - `equals` uses the C++ `==`, and `hashCode` the C++ `hash()`. Without a `hash()` all objects of
@@ -87,6 +87,10 @@ LocalDate next = BusinessDayConvention.fromString("FOLLOWING,MINE").adjust(day);
 - Two overloads that differ only in ways Java cannot see (`long` and `size_t`) become one, with
   a warning.
 - Methods named like one of `Object`'s, or like a keyword, get a final `_`.
+- A class whose static `from_string` returns an object of that class also has a constructor that
+  calls it, with the same parameters: `new DayCountFraction("ACT/360")`, as in Python. A class
+  that scripts may extend (`EXTENSIBLE`) keeps only its own constructors, and a public
+  constructor with the same parameters wins. The static `fromString` stays.
 
 ## C#
 
@@ -95,8 +99,8 @@ class Weekdays : Calendar                                // an EXTENSIBLE class
 {
     public override bool IsBusinessDay(DateOnly d) { ... }
 }
-CalendarRegistry.RegisterCalendar("MINE", new Weekdays());   // C++ now calls it
-DateOnly next = BusinessDayConvention.FromString("FOLLOWING,MINE").Adjust(day);
+Calendar.RegisterCalendar("MINE", new Weekdays());           // C++ now calls it
+DateOnly next = new BusinessDayConvention("FOLLOWING,MINE").Adjust(day);
 ```
 
 - It needs .NET 8 or later (no .NET Framework) and C# 9 or later; the generated code uses
@@ -109,7 +113,7 @@ DateOnly next = BusinessDayConvention.FromString("FOLLOWING,MINE").Adjust(day);
 - The native library is found through `XSIGMA_BIND_LIBRARY_PATH`, then beside the assembly
   (or in `runtimes/<rid>/native`), then in the application's folder. Its dependent shared
   libraries are listed in `<prefix>_capi.libraries` next to it and loaded first.
-- The garbage collector frees C++ objects; `Dispose()` frees one at once. An object that C++
+- `Dispose()` rejects new calls immediately. Active calls retain their handles until they return. An object that C++
   passes to an overridden method by reference is closed when that method returns, and using it
   later throws `ObjectDisposedException`.
 - Changing an object that C++ returned as `const` is an `ArgumentException`.
@@ -129,11 +133,13 @@ DateOnly next = BusinessDayConvention.FromString("FOLLOWING,MINE").Adjust(day);
   classes: write `Namespace.Color` there.
 - Optionals of a `VALUE` that has `invalid()` are one `T?`, never `T??`. An optional of an
   optional is refused when the bindings are generated.
+- A class whose static `from_string` returns an object of that class also has a constructor that
+  calls it, as in Java: `new DayCountFraction("ACT/360")`.
 
 ## Excel
 
 ```
-A1: =DT.DAY_COUNT_FRACTION.NEW("ACT_360")        ->  day_count_fraction:k3x9q0-1
+A1: =DT.DAY_COUNT_FRACTION.NEW("ACT/360")        ->  day_count_fraction:k3x9q0-1
 A2: =DT.YEARFRAC(A1, B1, C1)                     ->  0.502777…
 A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
 ```
@@ -150,7 +156,9 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
   object has a colon, so it is never read this way: a stale or wrong name still says that no such
   object exists. A method that a class inherits is under the name of the base class, so it takes
   text only if that base class has the `from_string`.
-- `.NEW` calls a constructor. `.MAKE` builds a class that has public fields: give the name of a
+- `.NEW` calls a constructor. A class without a public constructor whose `from_string` makes it
+  (an abstract class too) gets a `.NEW` that calls `from_string`:
+  `=DT.BUSINESS_DAY_CONVENTION.NEW("FOLLOWING,GBLO")`. `.MAKE` builds a class that has public fields: give the name of a
   field, its value, the next name, and so on, in any order. The others keep their default.
 - Loading an add-in opens a log window, one for each Excel. It shows, as they happen, what
   every add-in loaded, the reason of every `#VALUE!` and, for a library built with Logging,

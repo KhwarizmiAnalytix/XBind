@@ -30,7 +30,7 @@ import java.util.function.Function;
  */
 public final class Library {
     public static final String PATH_PROPERTY = "xsigma.bind.library.path";
-    private static final int CAPI_VERSION = 2;
+    private static final int CAPI_VERSION = 3;
 
     private record Type(Class<? extends NativeObject> type,
             Function<Handle, ? extends NativeObject> make) {}
@@ -98,7 +98,7 @@ public final class Library {
             imports.forEach((name, other) -> {
                 String mine = lib.buildId(name);
                 String theirs = other.buildId(name);
-                if (mine != null && !mine.equals(theirs)) {
+                if (mine == null || !mine.equals(theirs)) {
                     throw new IllegalStateException(module + " and the loaded " + name
                             + " library were not built with the same C++ headers of " + name
                             + ", compiler and options (" + mine + ", not " + theirs
@@ -200,7 +200,7 @@ public final class Library {
 
     /** The same C++ object as another of its classes. */
     public <T extends NativeObject> T view(NativeObject object, Class<T> type, String cppName) {
-        MemorySegment mine = copy(object.nativeHandle().address());
+        MemorySegment mine = object.nativeHandle().copyFor(this);
         java.lang.ref.Reference.reachabilityFence(object);
         return type.cast(TYPES.get(cppName).make().apply(new Handle(this, mine, null)));
     }

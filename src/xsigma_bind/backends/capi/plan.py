@@ -31,6 +31,7 @@ from xsigma_bind.model.lowering import (
     forwarded,
     ordered_classes,
     selected,
+    text_factory,
     virtual_problem,
     virtuals,
 )
@@ -244,6 +245,27 @@ class _Planner:
                     self.add(
                         f"{stem}_script", "script", params, me, "object", cls, ctor
                     )
+        factory = text_factory(cls, *LANGUAGES)
+        if (
+            factory is not None
+            and not cls.extensible  # a script's subclass needs a constructor of its own
+            and not any(
+                crossing_problem(p.type, False, self.index, "capi")
+                for p in factory.params
+            )  # else the static method reports it
+        ):
+            # Made from its text, as in Python: a constructor that calls from_string. A public
+            # constructor with the same parameters keeps the name.
+            for n in arities(factory):
+                self.add(
+                    f"{stem}_new",
+                    "constructor",
+                    factory.params[:n],
+                    me,
+                    "object",
+                    cls,
+                    factory,
+                )
         for m in cls.methods:
             if (
                 m.override_only

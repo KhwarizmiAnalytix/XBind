@@ -16,7 +16,7 @@ and only those the annotations select:
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -66,6 +66,9 @@ class ParseOptions:
     std: str = "c++20"
     flags: list[str] = field(default_factory=list)
     libclang: str | None = None
+    expose: dict[str, list[str]] = field(default_factory=dict)
+    annotations: dict[str, list[str]] = field(default_factory=dict)
+    config: Path | None = None
 
 
 @dataclass
@@ -75,6 +78,7 @@ class ParseResult:
     #: virtual methods) are copied into the derived classes during resolution.
     support: dict[str, api.Class]
     diagnostics: DiagnosticSink
+    layouts: dict[str, list[tuple[str, str, int, int]]] = field(default_factory=dict)
 
 
 def _is_virtual_base(cursor: Any) -> bool:
@@ -121,7 +125,7 @@ def _in_template(cursor: Any) -> bool:
     return False
 
 
-def _runs_code(cursor: Any) -> bool:
+def _runs_code(cursor: Any, annotations: Callable[[Any], annot.Annotations]) -> bool:
     """Whether a default argument does more than name constants and build simple values."""
     for c in cursor.walk_preorder():
         if c.kind in (C.CXX_NEW_EXPR, C.LAMBDA_EXPR):
@@ -136,7 +140,7 @@ def _runs_code(cursor: Any) -> bool:
         elif ref.kind == C.CONSTRUCTOR:
             if (
                 not scope.startswith("std::")
-                and not _annotations(ref.semantic_parent).value
+                and not annotations(ref.semantic_parent).value
             ):
                 return True
         elif (
@@ -195,6 +199,9 @@ def _drop_hidden(cls: api.Class) -> None:
 class _Parser:
     def __init__(self, opts: ParseOptions, sink: DiagnosticSink) -> None:
         self.opts = opts
+        self.selected: set[str] = set()
+        self.metadata: dict[str, list[str]] = {}
+        self.layouts: dict[str, list[tuple[str, str, int, int]]] = {}
         self.sink = sink
         self.roots = [r.resolve() for r in opts.include_dirs]
         self.file_cache: dict[str, str | None] = {}
@@ -276,7 +283,7 @@ class _Parser:
             raise BindError(self.sink.errors)
         self.module.headers = sorted({self.rel_path(h) for h in headers})
         self.module.headers_digest = digest(self.roots, self.module.headers)
-        if not self.opts.headers:
+        if not self.opts.headers and not self.opts.expose:
             headers = annotated_headers(headers, self.opts.prefix)
             if not headers:
                 self.sink.error(
@@ -298,7 +305,8 @@ class _Parser:
                 main, args=args, unsaved_files=files, options=_PARSE_OPTIONS
             )
         else:
-            self.tu.reparse(files, options=_PARSE_OPTIONS)
+            # Reparse accepts CXReparseFlags, not CXTranslationUnit_Flags.
+            self.tu.reparse(files)
         # A probe may name something private or missing; what it was for is then reported as
         # skipped, so only errors in the headers count.
         errors = [
@@ -349,12 +357,52 @@ class _Parser:
     def run(self) -> ParseResult:
         self.headers = self.find_headers()
         tu = self.translation_unit()
+        if self.opts.expose or self.opts.annotations:
+            from xsigma_bind.frontend.selection import select
+
+            self.selected, self.metadata = select(
+                tu.cursor,
+                self.rel,
+                self.opts.expose,
+                self.opts.namespace,
+                self.opts.config or Path("xbind.toml"),
+                self.sink,
+                self.opts.annotations,
+            )
         while self.probes.plan(tu.cursor, self.exposed_classes(tu.cursor)):
             tu = self.translation_unit()
         self.mapper = TypeMapper(self.alias_map(tu.cursor))
         self.visit_scope(tu.cursor)
         support = self.support_classes()
-        return ParseResult(self.module, support, self.sink)
+        return ParseResult(self.module, support, self.sink, self.layouts)
+
+    def selection(self, cursor: Any) -> annot.Annotations:
+        ann = _annotations(cursor)
+        if not self.selected and not self.metadata:
+            return ann
+        usr = cursor.get_usr()
+        for tag in self.metadata.get(usr, []):
+            key = tag.partition("=")[0].strip()
+            value = getattr(annot.parse([annot.PREFIX + tag]), key)
+            current = getattr(ann, key)
+            if current and current != value:
+                ann.problems.append(
+                    f"conflicting {key} for {cursor.spelling} in {self.opts.config}, keep a single value"
+                )
+            else:
+                setattr(ann, key, value)
+        if ann.hide and (usr in self.selected or ann.expose) and usr in self.metadata:
+            ann.problems.append(
+                f"{cursor.spelling} is both exposed and hidden, remove the conflicting rule in {self.opts.config}"
+            )
+        elif usr in self.selected:
+            if ann.hide:
+                ann.problems.append(
+                    f"{cursor.spelling} is selected in {self.opts.config} but hidden in C++, remove the HIDE annotation or the TOML selection"
+                )
+            else:
+                ann.expose = True
+        return ann
 
     def exposed_classes(self, scope: Any) -> Iterator[tuple[str, Any]]:
         """Spelling and declaration of every class the module exposes."""
@@ -366,11 +414,14 @@ class _Parser:
                     yield from self.exposed_classes(c)
             elif self.rel(c) is None:
                 continue
-            elif c.kind in CLASS_KINDS and c.is_definition() and _annotations(c).expose:
+            elif (
+                c.kind in CLASS_KINDS and c.is_definition() and self.selection(c).expose
+            ):
                 yield "::" + qualname(c), c
                 yield from self.exposed_classes(c)
             elif (
-                c.kind in (C.TYPE_ALIAS_DECL, C.TYPEDEF_DECL) and _annotations(c).expose
+                c.kind in (C.TYPE_ALIAS_DECL, C.TYPEDEF_DECL)
+                and self.selection(c).expose
             ):
                 decl = c.underlying_typedef_type.get_canonical().get_declaration()
                 if ci.conf.lib.clang_getSpecializedCursorTemplate(decl) is not None:
@@ -387,7 +438,7 @@ class _Parser:
             elif (
                 c.kind in (C.TYPE_ALIAS_DECL, C.TYPEDEF_DECL)
                 and self.rel(c) is not None
-                and _annotations(c).expose
+                and self.selection(c).expose
             ):
                 out[c.underlying_typedef_type.get_canonical().spelling] = qualname(c)
         return out
@@ -405,21 +456,21 @@ class _Parser:
                 continue
             if kind in CLASS_KINDS:
                 if not c.is_definition():
-                    ann = _annotations(c)
+                    ann = self.selection(c)
                     if ann.expose:
                         self.report(ann, c)
                     continue
-                ann = _annotations(c)
+                ann = self.selection(c)
                 self.report(ann, c)
                 if ann.expose:
                     self.add_class(c, ann)
             elif kind == C.ENUM_DECL and c.is_definition():
-                ann = _annotations(c)
+                ann = self.selection(c)
                 self.report(ann, c)
                 if ann.expose:
                     self.module.enums.append(self.build_enum(c, ann, None))
             elif kind == C.FUNCTION_DECL:
-                ann = _annotations(c)
+                ann = self.selection(c)
                 self.report(ann, c)
                 if ann.expose and c.get_usr() not in self.seen_usr:
                     self.seen_usr.add(c.get_usr())
@@ -427,12 +478,12 @@ class _Parser:
                     if fn is not None:
                         self.module.functions.append(fn)
             elif kind in (C.TYPE_ALIAS_DECL, C.TYPEDEF_DECL):
-                ann = _annotations(c)
+                ann = self.selection(c)
                 self.report(ann, c)
                 if ann.expose:
                     self.add_alias(c, ann)
             elif kind in (C.CLASS_TEMPLATE, C.FUNCTION_TEMPLATE):
-                ann = _annotations(c)
+                ann = self.selection(c)
                 if ann.expose:
                     loc = self.loc(c)
                     self.sink.error(
@@ -511,12 +562,27 @@ class _Parser:
         )
         if ann.value:
             cls.kind, cls.value_kind = "value", ann.value
+        # Capture private and hidden members too. Dependent template fields
+        # cannot be queried for offsets until the specialization is complete.
+        layout = self.layouts[q] = []
         cls.final = members.final
         declared_ctor = False
         bases = 0
         for c in written.get_children():
             k = c.kind
             access = _ACCESS.get(c.access_specifier, "public")
+            if k == C.FIELD_DECL:
+                offset = -1 if members.template else c.get_field_offsetof()
+                width = (
+                    c.get_bitfield_width()
+                    if not members.template and c.is_bitfield()
+                    else -1
+                )
+                layout.append((c.spelling, c.type.spelling, offset, width))
+            elif k == C.CXX_BASE_SPECIFIER:
+                layout.append(
+                    ("base:" + access, c.type.spelling, int(_is_virtual_base(c)), -1)
+                )
             if k == C.CXX_FINAL_ATTR:
                 cls.final = True
             elif k == C.CXX_BASE_SPECIFIER:
@@ -544,7 +610,7 @@ class _Parser:
                     access != "public" and not c.is_virtual_method()
                 ):
                     continue
-                m_ann = _annotations(c)
+                m_ann = self.selection(c)
                 self.report(m_ann, c)
                 real = members.real(c)
                 if real is None or (members.template and _is_constrained(c)):
@@ -555,10 +621,10 @@ class _Parser:
                 if fn is not None:
                     cls.methods.append(fn)
             elif k == C.FUNCTION_TEMPLATE and access == "public":
-                if not _annotations(c).hide:
+                if not self.selection(c).hide:
                     self.skip(f"{q}::{c.spelling}", "member template", c)
             elif k == C.CONVERSION_FUNCTION and access == "public":
-                if not _annotations(c).hide:
+                if not self.selection(c).hide:
                     self.skip(f"{q}::{c.spelling}", "conversion operator", c)
             elif k in (C.FIELD_DECL, C.VAR_DECL) and access == "public":
                 real = members.real(c)
@@ -572,7 +638,7 @@ class _Parser:
                 and c.is_definition()
                 and exposed
             ):
-                e_ann = _annotations(c)
+                e_ann = self.selection(c)
                 self.report(e_ann, c)
                 if not e_ann.hide and c.spelling:
                     enum = self.build_enum(c, e_ann, q)
@@ -581,7 +647,7 @@ class _Parser:
                     self.module.enums.append(enum)
                     cls.enums.append(enum.qualname)
             elif k in CLASS_KINDS and access == "public" and c.is_definition():
-                n_ann = _annotations(c)
+                n_ann = self.selection(c)
                 self.report(n_ann, c)
                 if n_ann.expose and members.template:
                     self.skip(f"{q}::{c.spelling}", "class nested in a template", c)
@@ -600,7 +666,7 @@ class _Parser:
             elif k == C.FRIEND_DECL and exposed and not members.template:
                 for fc in c.get_children():
                     if fc.kind == C.FUNCTION_DECL:
-                        f_ann = _annotations(fc)
+                        f_ann = self.selection(fc)
                         self.report(f_ann, fc)
                         if f_ann.expose and fc.get_usr() not in self.seen_usr:
                             self.seen_usr.add(fc.get_usr())
@@ -708,7 +774,7 @@ class _Parser:
             or (access == "protected" and not cls.extensible)
         ):
             return
-        ann = _annotations(written)
+        ann = self.selection(written)
         self.report(ann, written)
         fn = self.build_function(
             cursor, ann, "constructor", cls, access, written=written
@@ -722,7 +788,7 @@ class _Parser:
     def add_field(
         self, cls: api.Class, cursor: Any, written: Any, introduced: bool = False
     ) -> None:
-        ann = _annotations(written)
+        ann = self.selection(written)
         self.report(ann, written)
         if ann.hide or not cursor.spelling:
             return
@@ -759,9 +825,9 @@ class _Parser:
             elif d.kind == C.CXX_METHOD:
                 if d.is_deleted_method():
                     continue
-                ann = _annotations(d)
+                ann = self.selection(d)
                 ann.threadsafe = (
-                    ann.threadsafe or _annotations(d.semantic_parent).threadsafe
+                    ann.threadsafe or self.selection(d.semantic_parent).threadsafe
                 )
                 fn = self.build_function(d, ann, "method", cls, "public")
                 if fn is not None:
@@ -890,7 +956,7 @@ class _Parser:
 
     def build_param(self, cursor: Any, written: Any, index: int) -> api.Param:
         t = self.mapper.make(cursor.type)
-        ann = _annotations(written)
+        ann = self.selection(written)
         self.report(ann, written)
         p = api.Param(
             name=written.spelling or f"arg{index}",
@@ -916,7 +982,7 @@ class _Parser:
             return p
         expr_tokens = tokens[eq + 1 :]
         p.default_spelling = _join_tokens([t.spelling for t in expr_tokens])
-        p.default_call = _runs_code(written)
+        p.default_call = _runs_code(written, self.selection)
         if p.default_spelling in ("nullptr", "NULL", "0", "{}") or re.fullmatch(
             r"std::shared_ptr<.*>(\(\)|\{\}|\(nullptr\)|\{nullptr\})",
             p.default_spelling,
@@ -993,4 +1059,9 @@ class _Parser:
 def parse(opts: ParseOptions) -> ParseResult:
     sink = DiagnosticSink()
     parser = _Parser(opts, sink)
-    return parser.run()
+    try:
+        return parser.run()
+    finally:
+        # Probes holds a callback into the parser. Break that cycle so Clang
+        # cursors and their translation unit are released before the next parse.
+        del parser.probes

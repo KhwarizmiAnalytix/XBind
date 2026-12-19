@@ -16,6 +16,11 @@ import numpy as np
 import xsb_cases as c
 
 
+def check_selection() -> None:
+    assert c.Interpolator().evaluate(4.0) == c.interpolate(4.0) == 9.0
+    assert c.annotated_interpolate(4.0) == c.interpolate(4.0)
+
+
 def check_matrix_buffers() -> None:
     for matrix_type, dtype in ((c.MatrixD, np.float64), (c.Matrix8, np.float32)):
         matrix = matrix_type(2, 3, 1.5)

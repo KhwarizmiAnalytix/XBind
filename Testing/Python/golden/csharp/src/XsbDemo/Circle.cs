@@ -14,16 +14,20 @@ public unsafe partial class Circle : Shape
     private static readonly delegate* unmanaged[Cdecl]<double, int, nint, int> xf2 =
             (delegate* unmanaged[Cdecl]<double, int, nint, int>)DemoLibrary.Lib.Function("_circle_new__double_color_enum");
     private static readonly delegate* unmanaged[Cdecl]<nint, nint, int> xf3 =
-            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_from_string__string");
+            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_new__string");
     private static readonly delegate* unmanaged[Cdecl]<nint, int, nint, int> xf4 =
-            (delegate* unmanaged[Cdecl]<nint, int, nint, int>)DemoLibrary.Lib.Function("_circle_from_string__string_color_enum");
+            (delegate* unmanaged[Cdecl]<nint, int, nint, int>)DemoLibrary.Lib.Function("_circle_new__string_color_enum");
     private static readonly delegate* unmanaged[Cdecl]<nint, nint, int> xf5 =
-            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_area__void");
-    private static readonly delegate* unmanaged[Cdecl]<nint, nint, int> xf6 =
-            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_name__void");
+            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_from_string__string");
+    private static readonly delegate* unmanaged[Cdecl]<nint, int, nint, int> xf6 =
+            (delegate* unmanaged[Cdecl]<nint, int, nint, int>)DemoLibrary.Lib.Function("_circle_from_string__string_color_enum");
     private static readonly delegate* unmanaged[Cdecl]<nint, nint, int> xf7 =
+            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_area__void");
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, int> xf8 =
+            (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_name__void");
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, int> xf9 =
             (delegate* unmanaged[Cdecl]<nint, nint, int>)DemoLibrary.Lib.Function("_circle_radius__void");
-    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, int> xf8 =
+    private static readonly delegate* unmanaged[Cdecl]<nint, nint, nint, int> xf10 =
             (delegate* unmanaged[Cdecl]<nint, nint, nint, int>)DemoLibrary.Lib.Function("_circle_op_eq__circle");
 
     public Circle()
@@ -50,6 +54,28 @@ public unsafe partial class Circle : Shape
         xcall.Attach(this);
     }
 
+    /// <summary>
+    /// Reads a radius such as "2.5". Raises: std::invalid_argument when text is not a number.
+    /// </summary>
+    public Circle(string text)
+        : base((global::Xsigma.Bind.Handle?)null)
+    {
+        using var xcall = DemoLibrary.Lib.NewCall();
+        xcall.Check(xf3(xcall.In(text), xcall.Out()));
+        xcall.Attach(this);
+    }
+
+    /// <summary>
+    /// Reads a radius such as "2.5". Raises: std::invalid_argument when text is not a number.
+    /// </summary>
+    public Circle(string text, Color c)
+        : base((global::Xsigma.Bind.Handle?)null)
+    {
+        using var xcall = DemoLibrary.Lib.NewCall();
+        xcall.Check(xf4(xcall.In(text), (int)c, xcall.Out()));
+        xcall.Attach(this);
+    }
+
     /// <summary>For generated code.</summary>
     protected internal Circle(global::Xsigma.Bind.Handle? handle)
         : base(handle)
@@ -62,7 +88,7 @@ public unsafe partial class Circle : Shape
     public static Circle? FromString(string text)
     {
         using var xcall = DemoLibrary.Lib.NewCall();
-        xcall.Check(xf3(xcall.In(text), xcall.Out()));
+        xcall.Check(xf5(xcall.In(text), xcall.Out()));
         return xcall.GetObject<Circle>("demo::circle");
     }
 
@@ -72,35 +98,35 @@ public unsafe partial class Circle : Shape
     public static Circle? FromString(string text, Color c)
     {
         using var xcall = DemoLibrary.Lib.NewCall();
-        xcall.Check(xf4(xcall.In(text), (int)c, xcall.Out()));
+        xcall.Check(xf6(xcall.In(text), (int)c, xcall.Out()));
         return xcall.GetObject<Circle>("demo::circle");
     }
 
     public override double Area()
     {
         using var xcall = DemoLibrary.Lib.NewCall();
-        xcall.Check(xf5(xcall.In(this), xcall.Out()));
+        xcall.Check(xf7(xcall.In(this), xcall.Out()));
         return xcall.GetDouble();
     }
 
     public override string Name()
     {
         using var xcall = DemoLibrary.Lib.NewCall();
-        xcall.Check(xf6(xcall.In(this), xcall.Out()));
+        xcall.Check(xf8(xcall.In(this), xcall.Out()));
         return xcall.GetString();
     }
 
     public double Radius()
     {
         using var xcall = DemoLibrary.Lib.NewCall();
-        xcall.Check(xf7(xcall.In(this), xcall.Out()));
+        xcall.Check(xf9(xcall.In(this), xcall.Out()));
         return xcall.GetDouble();
     }
 
     public bool EqualTo(Circle other)
     {
         using var xcall = DemoLibrary.Lib.NewCall();
-        xcall.Check(xf8(xcall.In(this), xcall.In(other), xcall.Out()));
+        xcall.Check(xf10(xcall.In(this), xcall.In(other), xcall.Out()));
         return xcall.GetBool();
     }
 

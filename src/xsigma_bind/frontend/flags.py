@@ -23,83 +23,128 @@ from pathlib import Path
 
 #: Flags worth forwarding from a real compile command; everything else (optimisation,
 #: warnings, output files) is irrelevant to the parse.
-_KEEP_WITH_VALUE = (
-    "-I",
+_PATH_FLAGS = (
     "-isystem",
     "-iquote",
-    "-D",
-    "-U",
-    "-include",
+    "-idirafter",
     "-isysroot",
     "--sysroot",
-    "-idirafter",
+    "-include",
+    "-I",
+    "-F",
+    "-iframework",
+    "-imacros",
 )
+_PAIR_FLAGS = (
+    *_PATH_FLAGS,
+    "-D",
+    "-U",
+    "-target",
+    "--target",
+    "-arch",
+    "-resource-dir",
+)
+_MSVC = {
+    "/external:I": "-isystem",
+    "/FI": "-include",
+    "/I": "-I",
+    "/D": "-D",
+    "/U": "-U",
+}
 _KEEP_SINGLE = (
     "-std=",
     "-stdlib=",
     "-fms-extensions",
     "-fms-compatibility",
+    "-fms-compatibility-version=",
     "-fdelayed-template-parsing",
-    "--target=",
-    "-target",
+    "-fpack-struct",
+    "-fshort-",
+    "-fno-short-",
+    "-fabi-version=",
+    "-fno-rtti",
+    "-frtti",
+    "-fno-exceptions",
+    "-fexceptions",
+    "-funsigned-char",
+    "-fsigned-char",
+    "-fclang-abi-compat=",
+    "-m",
+    "-pthread",
+    "-fvisibility=",
+    "-ffast-math",
+    "-fno-fast-math",
 )
 
 
 def read_flags_file(path: Path) -> list[str]:
-    out: list[str] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        # Empty generator-expression lists leave a bare "-I" or "-D"; drop them.
-        if line in ("-I", "-D", "-isystem"):
-            continue
-        out.append(line)
-    return out
+    return [
+        line.strip()
+        for line in path.read_text(encoding="utf-8-sig").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
 
 
 def _filter(args: list[str], directory: Path) -> list[str]:
+    """Preserve paired operands. Canonicalise MSVC and joined path spellings."""
     out: list[str] = []
-    i = 0
-    while i < len(args):
-        arg = args[i]
-        matched = False
-        for flag in _KEEP_WITH_VALUE:
-            if arg == flag and i + 1 < len(args):
-                value = args[i + 1]
-                if (
-                    flag in ("-I", "-isystem", "-iquote", "-idirafter")
-                    and not Path(value).is_absolute()
-                ):
-                    value = str((directory / value).resolve())
-                out += [flag, value]
-                i += 2
-                matched = True
-                break
-            if (
-                arg.startswith(flag)
-                and len(arg) > len(flag)
-                and flag.startswith("-")
-                and flag not in ("-include",)
-            ):
-                value = arg[len(flag) :]
-                if (
-                    flag in ("-I", "-isystem", "-iquote")
-                    and not Path(value).is_absolute()
-                ):
-                    value = str((directory / value).resolve())
-                out.append(flag + value)
-                i += 1
-                matched = True
-                break
-        if matched:
+    it = iter(args)
+    for arg in it:
+        if arg in ("-o", "-MF", "-MT", "-MQ", "-Xlinker", "-Xassembler"):
+            next(it, None)
             continue
-        if any(arg.startswith(k) for k in _KEEP_SINGLE):
+        if arg.startswith(("/std:", "-std:")):
+            arg = "-std=" + arg[5:].replace("c++latest", "c++2c")
+        elif arg.startswith("/Zp") and arg[3:].isdigit():
+            arg = "-fpack-struct=" + arg[3:]
+        elif arg.startswith("/arch:"):
+            arg = "-m" + arg[6:].lower()
+        elif arg == "/GR-":
+            arg = "-fno-rtti"
+        elif arg == "/J":
+            arg = "-funsigned-char"
+        elif arg.startswith("/"):
+            for spelling, flag in _MSVC.items():
+                if arg.startswith(spelling) and not arg.startswith(
+                    ("/INCREMENTAL", "/DEBUG", "/IMPLIB")
+                ):
+                    arg = flag + arg[len(spelling) :]
+                    break
+        if arg.startswith(("--target=", "-target=")):
+            out.extend(["-target", arg.split("=", 1)[1]])
+            continue
+        if arg.startswith(_KEEP_SINGLE):
             out.append(arg)
-        elif arg.startswith(("/I", "/D")):  # MSVC spelling
-            out.append("-" + arg[1:])
-        i += 1
+            continue
+        for flag in _PAIR_FLAGS:
+            if arg == flag:
+                value = next(it, "")
+            elif (flag in _PATH_FLAGS or flag in ("-D", "-U")) and arg.startswith(flag):
+                if arg.startswith(("-include-pch", "-include-pth")):
+                    break
+                value = arg[len(flag) :].removeprefix("=")
+            else:
+                continue
+            if not value:
+                break
+            if flag in _PATH_FLAGS and not Path(value).is_absolute():
+                value = str((directory / value).resolve())
+            if flag in ("-I", "-D", "-U"):
+                out.append(flag + value)
+            else:
+                out.extend(["-target" if flag == "--target" else flag, value])
+            break
     return out
+
+
+def cmake_options(path: Path) -> list[str]:
+    flags: list[str] = []
+    for item in read_flags_file(path):
+        if item.startswith("SHELL:"):
+            flags.extend(shlex.split(item[6:]))
+        else:
+            flags.append(item)
+    return _filter(flags, Path.cwd())
 
 
 def from_compile_commands(path: Path, prefer_under: Path | None = None) -> list[str]:
@@ -115,7 +160,16 @@ def from_compile_commands(path: Path, prefer_under: Path | None = None) -> list[
             ):
                 chosen = entry
                 break
-    args = chosen.get("arguments") or shlex.split(chosen.get("command", ""))
+    args = chosen.get("arguments")
+    if not args:
+        command = chosen.get("command", "")
+        if platform.system() == "Windows":
+            # CMake emits Windows quoting, including /I"directory with spaces".
+            # Preserve backslashes before ordinary path characters.
+            import re
+
+            command = re.sub(r'\\(?![\\"])', r"\\\\", command)
+        args = shlex.split(command)
     return _filter(list(args[1:]), Path(chosen["directory"]))
 
 

@@ -1,0 +1,9 @@
+[library]
+target = "layout"
+headers = ["curve.hpp"]
+
+[bindings]
+languages = ["capi"]
+
+[expose]
+classes = ["pricing::curve"]

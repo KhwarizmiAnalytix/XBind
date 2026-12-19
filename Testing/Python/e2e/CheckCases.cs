@@ -150,6 +150,9 @@ public static class CheckCases
 
     static void Templates() // B1, B2, W9
     {
+        Same(new Interpolator().Evaluate(4.0), 9.0);
+        Same(Cases.Interpolate(4.0), 9.0);
+        Same(Cases.AnnotatedInterpolate(4.0), 9.0);
         MatrixD m = new(2, 3, 1.5);
         Same(m.Size(), 6L);
         m.Set(1, 2, 4.0);

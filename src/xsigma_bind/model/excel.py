@@ -38,6 +38,7 @@ from xsigma_bind.model.lowering import (
     ordered_classes,
     selected,
 )
+from xsigma_bind.model.lowering import text_factory as any_text_factory
 
 MAX_ARGUMENTS = 255
 
@@ -86,34 +87,11 @@ def text_factory(cls: Class) -> Function | None:
     """The ``from_string`` that makes an object of ``cls`` from text, if there is one.
 
     Excel accepts that text wherever an object of the class is expected (``"3M"`` for a tenor),
-    so a formula needs no cell that makes the object first. The method must be public and
-    static, take the text and nothing else that C++ does not default, and return the class
-    itself, by value or as a shared pointer: ``DayCountFraction("ACT/360")`` in Python is the
-    same rule.
+    so a formula needs no cell that makes the object first. It is also ``.NEW`` of a class that
+    has no public constructor. The rule is ``lowering.text_factory``, the one that makes
+    ``DayCountFraction("ACT/360")`` work in Python.
     """
-    for m in cls.methods:
-        t = m.returns
-        makes = (
-            t.category == "shared_ptr"
-            and not t.ref
-            and t.args[0].name == cls.qualname
-            or t.category == "record"
-            and not t.ref
-            and t.name == cls.qualname
-        )
-        if (
-            m.name == "from_string"
-            and m.kind == "static"
-            and m.access == "public"
-            and not m.override_only
-            and selected(m.only, "excel")
-            and makes
-            and m.params
-            and m.params[0].type.category in ("string", "string_view")
-            and arities(m)[0] == 1
-        ):
-            return m
-    return None
+    return any_text_factory(cls, "excel")
 
 
 def _problem(t: TypeRef, result: bool, index: TypeIndex) -> str:
@@ -234,10 +212,22 @@ class _Planner:
             or any(m.kind != "static" for m in cls.methods)
             or any(not f.static for f in cls.fields)
         )
+        public = [
+            c
+            for c in cls.constructors
+            if c.access == "public" and selected(c.only, "excel")
+        ]
         if not cls.abstract and instances:  # else there is nothing to do with an object
-            self.group(
-                scope, [c for c in cls.constructors if c.access == "public"], cls
-            )
+            self.group(scope, public, cls)
+        factory = text_factory(cls)
+        if (
+            instances
+            and factory is not None
+            and (cls.abstract or not public)
+            and self.usable(factory, cls.qualname)
+        ):
+            # No constructor: .NEW makes the object from its text, as Python's constructor does.
+            self.merge(f"{scope}.NEW".upper(), "new", [factory], cls)
         self.group(scope, cls.methods, cls)
         for f in cls.fields:
             if not selected(f.only, "excel"):

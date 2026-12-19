@@ -1,25 +1,18 @@
-# XsigmaBind
+# XBind
 
-[![CI](https://github.com/KhwarizmiAnalytix/XSigmaBind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/XSigmaBind/actions/workflows/ci.yml)
+[![CI](https://github.com/KhwarizmiAnalytix/XBind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/KhwarizmiAnalytix/XBind/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
-[![Platforms: Linux, macOS, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/KhwarizmiAnalytix/XSigmaBind/actions/workflows/ci.yml)
+[![Platforms: Linux, macOS, Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](https://github.com/KhwarizmiAnalytix/XBind/actions/workflows/ci.yml)
 [![License: noncommercial or commercial](https://img.shields.io/badge/license-noncommercial%20%2F%20commercial-blue.svg)](LICENSE)
 
-[Quick start](#install) · [Documentation](docs) · [Issues](https://github.com/KhwarizmiAnalytix/XSigmaBind/issues)
+[Quick start](#install) · [Documentation](docs) · [Issues](https://github.com/KhwarizmiAnalytix/XBind/issues)
 
-Python, C ABI, C#, Java and Excel bindings for the KhwarizmiAnalytix libraries, generated
-from annotations in the C++ headers. Nothing is written per class and no generated code
-is committed. The design is described in the KhwarizmiAnalytix bindings plan
-(`KX_BIND_PLAN.md`, kept outside this repository); this repository is the tool that plan
-calls `kx-bind`. Plan sections (§) and phases cited in the code and docs refer to it.
+XBind generates Python wheels, a C ABI, C# assemblies, Java JARs and native Excel
+add-ins from C++ headers. Select declarations with your project's existing annotation
+macros, an external TOML file, or both. libclang resolves them into a single
+`api.json` model for all five backends. The Excel add-in runs without Python.
 
-```
-annotated headers ──libclang──► api.json ──backends──► python   pybind11 module, wheel
-  (DATETIME_EXPOSE, …)          (language-              capi     C ABI library and header
-                                 independent            java     jar, over the C ABI
-                                 API model)             csharp   .NET assembly, over the C ABI
-                                                        excel    native add-in (.xll)
-```
+[Migration plan](docs/xbind-plan.md) | [Annotation reference](docs/annotations.md) | [Language guide](docs/languages.md)
 
 ## Status
 
@@ -29,9 +22,9 @@ annotated headers ──libclang──► api.json ──backends──► pytho
 | Validation: unbound types, types that cannot cross a language boundary, `auto` returns, value-kind members, names used twice, multiple-inheritance name conflicts, non-virtual diamonds, `EXTENSIBLE` rules, Excel overload names | Done |
 | Python backend (pybind11 3.x): value types, handles, enums, overloads, defaults, operators, properties, fields, callbacks, `std::optional`/`vector`/`map`, multiple inheritance, script subclasses (trampolines with `smart_holder`), registry clean-up at exit, `THREADSAFE` GIL release, template aliases, `bindings/extensions/python/` | Done |
 | One shared C++ library for several packages (`shared = true`) | Tested on macOS and Windows |
-| CMake `xsigma_add_bindings()`, and `xsigma-bind init`, which writes a library's packaging project | Done |
-| DateTime pilot annotations (plan phase 2) | Done in DateTime: macro block, pilot API annotated, `binding_annotations_check` in CMake and Bazel |
-| Interpreter for debugging scripts into C++ (`xsigma_add_python_interpreter()`, like `vtkpython`) | Tested on macOS and Windows. Debugger attachment tests skip Windows |
+| CMake `xbind_add_bindings()`, and `xbind init`, which writes a library's packaging project | Done |
+| TOML selection and mixed annotation/TOML input | Tested across all five backends |
+| Interpreter for debugging scripts into C++ (`xbind_add_python_interpreter()`, like `vtkpython`) | Tested on macOS and Windows. Debugger attachment tests skip Windows |
 | C ABI backend: objects shared between libraries, callbacks, script subclasses, errors | Done |
 | Java backend (`java.lang.foreign`): JDK 22 or later, or JDK 21 with `--enable-preview` | Tested on macOS and Windows |
 | Excel backend: `.xll` add-in | Tested in mock Excel and installed 64-bit Excel on Windows (290 DateTime checks across four workbooks) |
@@ -44,18 +37,81 @@ annotated headers ──libclang──► api.json ──backends──► pytho
 ## Install
 
 ```bash
-python -m pip install -e ".[dev]"
-xsigma-bind info        # shows the libclang in use, the plugins and the CMake directory
+python -m pip install ".[build]"  # from this checkout, or install a local XBind wheel with the build extra
+xbind info        # shows the libclang in use, the plugins and the CMake directory
 ```
 
 **libclang.** A libclang older than the system C++ standard library cannot parse it
-(the pinned `libclang==18.1.1` wheel fails on current Xcode libc++). XsigmaBind
+(the pinned `libclang==18.1.1` wheel fails on current Xcode libc++). XBind
 therefore uses, in order: `--libclang` / `XSIGMA_BIND_LIBCLANG`, the newest system LLVM
 it finds (`llvm-config`, Homebrew, the Xcode toolchain, `/usr/lib/llvm-*`,
 `C:\Program Files\LLVM`), then the wheel. Override the Clang resource directory with
 `XSIGMA_BIND_RESOURCE_DIR` if needed. On macOS: `brew install llvm`.
 
-## Use from a library
+## Select an API
+
+### External TOML
+
+Put `xbind.toml` at the root of a CMake project. For example, given the target
+`Numerical` and the unmodified declarations in `public/interpolation.hpp` below,
+
+```cpp
+namespace numerical {
+class interpolator {
+public:
+    interpolator() = default;
+    double evaluate(double x) const { return 2 * x + 1; }
+};
+inline double interpolate(double x) { return interpolator{}.evaluate(x); }
+inline int interpolate(int x) { return x; }
+}
+```
+
+select the class and just the double overload with this file.
+
+```toml
+[library]
+target = "Numerical"
+namespace = "numerical"
+include = ["public"]
+headers = ["public/interpolation.hpp"]
+
+[bindings]
+languages = ["python", "capi", "java", "csharp", "excel"]
+
+[expose]
+classes = ["interpolator"]
+functions = ["numerical::interpolate(double)"]
+```
+
+`library.target` names the actual CMake target. `library.name` is an alias.
+Paths are relative to the project root, including when the config is in `bindings/`.
+Use `library.headers` to limit parsing to specific entry headers. With `[expose]` and
+no header list, all headers under `library.include` are parsed. Specify classes, enums
+and free functions by qualified name or relative to `library.namespace`. Use the
+signature shown by the diagnostic for an ambiguous overload. Selected classes follow
+the same public-member and type rules as annotated classes. Identical selections
+merge. An explicit C++ `HIDE` conflicts with selecting the same declaration in TOML.
+
+Build the Python package from the project root with a C++20 toolchain.
+
+```bash
+xbind init .
+python -m pip install --no-build-isolation ./bindings
+python -c "import numerical; assert numerical.interpolate(4.0) == 9.0"
+```
+
+For an existing build, call XBind after defining the target. Set
+`-DXBind_DIR="$(xbind cmake-dir)"` when configuring CMake.
+
+```cmake
+find_package(XBind 0.1 REQUIRED)
+xbind_add_bindings(Numerical CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/xbind.toml")
+```
+
+See the [standalone example](Testing/Python/fixtures/standalone) for a complete project.
+
+### C++ annotations
 
 1. Add the macro block to the library's export header ([docs/annotations.md](docs/annotations.md)).
 2. Annotate the API:
@@ -71,8 +127,8 @@ it finds (`llvm-config`, Homebrew, the Xcode toolchain, `/usr/lib/llvm-*`,
    ```cmake
    option(DATETIME_ENABLE_BINDINGS "Generate language bindings" OFF)
    if(DATETIME_ENABLE_BINDINGS)
-     find_package(XsigmaBind 0.1 REQUIRED)  # -DXsigmaBind_DIR=$(xsigma-bind cmake-dir)
-     xsigma_add_bindings(DateTime
+     find_package(XBind 0.1 REQUIRED)  # -DXBind_DIR=$(xbind cmake-dir)
+     xbind_add_bindings(DateTime
        PREFIX    DATETIME
        NAMESPACE datetime
        PACKAGE   khwarizmi.datetime
@@ -91,32 +147,31 @@ it finds (`llvm-config`, Homebrew, the Xcode toolchain, `/usr/lib/llvm-*`,
      fix: mark datetime::day_count_context DATETIME_EXPOSE or DATETIME_HIDE the member
    ```
 
-## Install a library's Python package on this machine
+## Migrate from XSigmaBind
 
-With the repositories side by side, in the Python environment that will use them:
+Install the XBind distribution in a fresh environment. Run `xbind init <repo>` to
+refresh generated packaging files. Keep your existing `bindings/xsigma-bind.toml`
+and explicit `[python].package` unchanged. New projects default to the lowercased
+target name, with punctuation converted to underscores. Keep a single config file.
 
-```bash
-pip install -e "./XsigmaBind[build]"                          # once
-pip install --no-build-isolation ./DateTime/bindings          # import khwarizmi.datetime
-pip install --no-build-isolation ./Market/bindings \
-    -C cmake.define.MARKET_DATETIME_SOURCE_DIR=$PWD/DateTime \
-    -C cmake.define.MARKET_NUMERICALS_SOURCE_DIR=$PWD/Numericals
-```
-
-It needs a C++20 compiler and LLVM (see libclang above). Only the build tools come from PyPI.
-Run the same command again after changing the C++. Install a library after the ones it uses, and
-again when they change. `pip uninstall khwarizmi-datetime` removes it.
-
-To install on another machine with the same system and Python version, build a wheel:
-`pip wheel --no-build-isolation --no-deps ./DateTime/bindings -w dist`, then `pip install` that file.
+The `xsigma-bind` command, `xsigma_bind` import, `find_package(XsigmaBind)`,
+`xsigma_add_bindings()`, existing plugin groups and annotation strings remain
+available. The native symbol prefixes and generated-file notices stay compatible.
+**Regenerate and rebuild dependent bindings together.** C ABI version 3 and the
+Python import checks use new build identities for class layouts, compiler settings
+and imported models. These checks detect many mismatches, including reordered
+public fields in standard-layout classes. They cannot verify every private layout
+change in a separately compiled binary without matching headers and flags.
 
 ## Package a library
 
-`xsigma-bind init <repo>` writes `<repo>/bindings/`: `xsigma-bind.toml`, which describes the
+`xbind init <repo>` writes `<repo>/bindings/`: `xbind.toml`, which describes the
 library and which you edit, and the `CMakeLists.txt` and `pyproject.toml` generated from it.
-Run it again after editing the first one.
+A pre-existing root config is also supported. Run init again after editing the config.
+The legacy top-level `languages` key also works. Set languages in only one place.
 
 ```toml
+[bindings]
 languages = ["python", "java", "csharp", "excel"]   # also: "capi"
 ```
 
@@ -146,11 +201,11 @@ debugger: [docs/debugging.md](docs/debugging.md).
 
 ### Build for several platforms
 
-Run `xsigma-bind init <repo>` again to refresh older packaging projects. The generated
+Run `xbind init <repo>` again to refresh older packaging projects. The generated
 `bindings/pyproject.toml` includes cibuildwheel settings for standard CPython builds
 and tests that the installed module imports. Run from the library checkout so the
 parent sources are available to CMake. Each isolated build needs access to
-`xsigma-bind` and its dependencies through the configured package index or wheelhouse.
+`xbind` and its dependencies through the configured package index or wheelhouse.
 
 ```bash
 python -m cibuildwheel bindings --print-build-identifiers
@@ -161,7 +216,7 @@ For Java, build once per platform with the same sources, version and JDK. Keep
 the installed JARs in separate folders. Combine the unsigned archives before signing.
 
 ```bash
-xsigma-bind merge-jars linux/datetime.jar macos/datetime.jar windows/datetime.jar --out dist/datetime.jar
+xbind merge-jars linux/datetime.jar macos/datetime.jar windows/datetime.jar --out dist/datetime.jar
 ```
 
 The command checks that classes and manifests match byte for byte and rejects
@@ -174,8 +229,8 @@ is the parent package and the artifact name is the Python distribution name
 
 Put the project's plain UTF-8 notice in `bindings/license-header.txt` before configuring
 the generated packaging project. With a custom CMake project, pass
-`LICENSE_HEADER <file>` to `xsigma_add_bindings()`. The CLI equivalent is
-`xsigma-bind generate ... --license-header <file>`. Omit comment markers.
+`LICENSE_HEADER <file>` to `xbind_add_bindings()`. The CLI equivalent is
+`xbind generate ... --license-header <file>`. Omit comment markers.
 The generator adds them and keeps its generated-file notice. Runtime files and
 handwritten extensions keep their existing headers. No license is inferred.
 
@@ -184,12 +239,12 @@ handwritten extensions keep their existing headers. No license is inferred.
 ## Command line
 
 ```bash
-xsigma-bind parse    --module DateTime --prefix DATETIME --namespace datetime \
+xbind parse    --module DateTime --prefix DATETIME --namespace datetime \
                      --package khwarizmi.datetime --include-dir include --out api.json
-xsigma-bind parse    ... --out api.json --check   # CI: fail if the committed api.json is stale
-xsigma-bind check    --model api.json             # schema + binding rules
-xsigma-bind generate --model api.json --lang python --out build/bindings
-xsigma-bind outputs  --lang python --module DateTime --include-dir include
+xbind parse    ... --out api.json --check   # CI: fail if the committed api.json is stale
+xbind check    --model api.json             # schema + binding rules
+xbind generate --model api.json --lang python --out build/bindings
+xbind outputs  --lang python --module DateTime --include-dir include
 ```
 
 Flags for the parse come from `--flags-file` (what CMake writes from the target's include
@@ -204,13 +259,17 @@ directories and definitions), `--compile-commands`, or `-I` / `-D`.
 | C++ code added to a generated Python class | `bindings/extensions/python/<class>.cpp` defining `void xsigma_extend_<class>(pybind11::module_&, pybind11::handle)` |
 | Template overrides (discouraged, warns) | `bindings/templates/python/<template>.j2` |
 | Methods added to a generated C# class | `bindings/extensions/csharp/<Class>.cs`, a `partial class` in the namespace of the generated one |
-| New backend, value kind, validator | a pip package with an entry point in `xsigma_bind.backends`, `.value_kinds` or `.validators` |
+| New backend, value kind, validator | a pip package with an entry point in `xbind.backends`, `.value_kinds` or `.validators` |
 
-The built-in backends and value kinds are registered through the same entry points.
+Plugins registered under `xsigma_bind.*` are also discovered. If a name exists in both groups, `xbind.*` wins.
 
 ## Development
 
+The default `python Scripts/lint.py` runs Ruff and strict mypy. The legacy
+lintrunner adapters are optional and only used with `--shared-policy`.
+
 ```bash
+python -m pip install -e ".[dev]"
 python -m pytest                          # unit, golden-file and end-to-end tests
 python -m mypy --config-file mypy-strict.ini src Testing/Python --exclude '^Testing/Python/(fixtures|golden|e2e)/'
 ruff check src Testing/Python
@@ -232,7 +291,7 @@ which turns those skips into failures.
 
 ```
 src/xsigma_bind/
-  cli.py                 xsigma-bind parse | generate | check | outputs | init | macros | …
+  cli.py                 xbind parse | generate | check | outputs | init | macros | …
   annotations.py         the xsigma:* vocabulary
   frontend/              libclang discovery, compile flags, AST walk, type mapping
   model/                 api.json dataclasses + JSON Schema, naming, resolution, validation,
@@ -244,9 +303,9 @@ src/xsigma_bind/
   backends/java/         Java classes over the C ABI, runtime/ (package io.xsigma.bind)
   backends/csharp/       C# classes over the C ABI, runtime/ (namespace Xsigma.Bind)
   backends/excel/        add-in generator, runtime/ (C++)
-  project/               xsigma-bind init
-  cmake/                 XsigmaBindConfig.cmake, xsigma_add_bindings(),
-                         xsigma_add_python_interpreter()
+  project/               xbind init
+  cmake/                 XBindConfig.cmake, xbind_add_bindings(),
+                         xbind_add_python_interpreter()
 Testing/Python/
   fixtures/demo/         small library covering every feature (+ extensions)
   fixtures/cases/        C++ that is easy to bind wrongly; checked in every language
@@ -258,10 +317,6 @@ docs/languages.md        the bindings as seen from each language
 docs/debugging.md        stepping from a Python script into the C++
 docs/decisions/          status of the plan's open decisions
 ```
-
-## Related projects
-
-- [lint-tool](https://github.com/KhwarizmiAnalytix/lint-tool): linting adapters for lintrunner
 
 ## License
 

@@ -19,10 +19,11 @@ public sealed unsafe class Call : IDisposable
 
     private readonly Library library;
     private readonly List<nint> memory = new();
-    private readonly List<object> used = new();
+    private readonly List<NativeObject> used = new();
     private readonly List<Callback> passed = new();
     private nint result;
     private long packedSize;
+    private bool disposed;
     private Callback? script;
 
     internal Call(Library library)
@@ -32,6 +33,16 @@ public sealed unsafe class Call : IDisposable
 
     public void Dispose()
     {
+        if (disposed)
+        {
+            return;
+        }
+        disposed = true;
+        foreach (NativeObject value in used)
+        {
+            value.NativeHandle.ReleaseUse();
+        }
+        used.Clear();
         foreach (Callback callback in passed)
         {
             callback.Drop();
@@ -48,6 +59,7 @@ public sealed unsafe class Call : IDisposable
     /// <summary>Zeroed memory that is freed when the call ends.</summary>
     internal nint Allocate(long size)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         nint block = (nint)NativeMemory.AllocZeroed((nuint)Math.Max(size, 1));
         memory.Add(block);
         return block;
@@ -61,8 +73,19 @@ public sealed unsafe class Call : IDisposable
         {
             return 0;
         }
-        used.Add(value);
-        return value.NativeHandle.Address;
+        ObjectDisposedException.ThrowIf(disposed, this);
+        Handle handle = value.NativeHandle;
+        nint address = handle.Acquire();
+        try
+        {
+            used.Add(value);
+        }
+        catch
+        {
+            handle.ReleaseUse();
+            throw;
+        }
+        return address;
     }
 
     public nint In(string? value)
@@ -106,9 +129,8 @@ public sealed unsafe class Call : IDisposable
     /// <summary><see cref="Size"/> then gives its size, the next C argument.</summary>
     public nint Pack<T>(Codec<T> codec, T value)
     {
-        Writer writer = new(library, false);
+        Writer writer = new(library, this);
         codec.Write(writer, value);
-        used.AddRange(writer.Used);
         packedSize = writer.Size;
         return writer.CopyTo(this);
     }

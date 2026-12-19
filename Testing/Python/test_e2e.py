@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import ctypes
+import json
 import os
 import re
 import shutil
@@ -202,6 +204,18 @@ def _check(script: str, *args: str, **env: str) -> None:
     assert proc.returncode == 0, proc.stdout + proc.stderr
 
 
+def test_equal_size_field_swap_changes_build_id(built: Path) -> None:
+    def identity(directory: str) -> bytes:
+        lib = ctypes.CDLL(_library(built / "layout" / directory))
+        lib.layout_build_id.restype = ctypes.c_char_p
+        result: bytes = lib.layout_build_id(b"layout")
+        return result
+
+    normal, swapped = identity("capi"), identity("alt")
+    assert normal.split(b":")[0] == swapped.split(b":")[0]
+    assert normal != swapped
+
+
 def test_cases_in_python(built: Path) -> None:
     _check("check_cases.py", PYTHONPATH=str(built / "cases" / "python"))
 
@@ -348,9 +362,15 @@ def _csharp(
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (folder / f"{program}.runtimeconfig.json").write_text(
-        '{"runtimeOptions":{"tfm":"%s","rollForward":"LatestMajor",'
-        '"framework":{"name":"Microsoft.NETCore.App","version":"8.0.0"}}}'
-        % cached("XSIGMA_BIND_CSHARP_TFM"),
+        json.dumps(
+            {
+                "runtimeOptions": {
+                    "tfm": cached("XSIGMA_BIND_CSHARP_TFM"),
+                    "rollForward": "LatestMajor",
+                    "framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"},
+                }
+            }
+        ),
         encoding="utf-8",
     )
     proc = subprocess.run(
@@ -403,6 +423,7 @@ def test_python_module_uses_another_modules_classes(built: Path) -> None:
 @pytest.mark.parametrize(
     ("key", "value", "why"),
     [
+        ("configuration", "wrong-layout", "incompatible class layouts"),
         ("headers", "0" * 64, "they were built from different headers"),
         ("abi", "other", "it was built for other, this module for "),
         (
@@ -416,7 +437,9 @@ def test_python_module_built_differently_is_refused(
     built: Path, key: str, value: object, why: str
 ) -> None:
     code = (
-        f"import xsb_demo; xsb_demo._ext.__xsigma_bind__[{key!r}] = {value!r}\n"
+        "import xsb_demo; build = xsb_demo._ext.__xsigma_bind__\n"
+        f"if {key!r} == 'classes': build['classes'].update({value!r})\n"
+        f"else: build[{key!r}] = {value!r}\n"
         "try: import xsb_second\nexcept ImportError as e: print(e)"
     )
     path = os.pathsep.join(str(built / x / "python") for x in ("xsigma_bind", "second"))
@@ -432,7 +455,9 @@ def test_python_module_built_differently_is_refused(
     assert "xsb_demo and this module cannot exchange C++ objects" in proc.stdout, (
         proc.stdout
     )
-    assert why in proc.stdout and "Build both from the same sources" in proc.stdout
+    assert why in proc.stdout and "Build both from the same sources" in proc.stdout, (
+        proc.stdout
+    )
 
 
 def _interpreter(

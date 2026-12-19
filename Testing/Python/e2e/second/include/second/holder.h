@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -42,6 +43,26 @@
 
 namespace second
 {
+// Count C++ destruction while a callback closes a wrapper on another thread.
+class SECOND_EXPOSE lease_probe final
+{
+public:
+    lease_probe() { ++live_; }
+    lease_probe(const lease_probe&) = delete;
+    ~lease_probe() { --live_; }
+    static int live() { return live_.load(); }
+    double run(const std::function<double(double)>& callback) const
+    {
+        return callback(4.0);
+    }
+    static int count(const std::vector<std::shared_ptr<lease_probe>>& objects)
+    {
+        return static_cast<int>(objects.size());
+    }
+private:
+    inline static std::atomic<int> live_{0};
+};
+
 class SECOND_EXPOSE holder
 {
 public:

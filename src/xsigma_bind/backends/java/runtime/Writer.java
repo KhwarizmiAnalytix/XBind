@@ -12,16 +12,15 @@ import java.util.List;
 /** Builds a packed buffer (format: xsigma_capi.h). Used by generated code only. */
 public final class Writer {
     private final Library library;
-    private final boolean givesObjects;
+    private final Call call;
     private final List<MemorySegment> given = new ArrayList<>();
-    private final List<Object> used = new ArrayList<>();
     private MemorySegment data = MemorySegment.ofArray(new byte[64]);
     private long size;
 
-    /** @param givesObjects the reader will own the packed objects, so pack new handles. */
-    Writer(Library library, boolean givesObjects) {
+    /** @param call owns argument leases, or null for a callback returning owned copies. */
+    Writer(Library library, Call call) {
         this.library = library;
-        this.givesObjects = givesObjects;
+        this.call = call;
     }
 
     private long grow(long bytes) {
@@ -67,10 +66,11 @@ public final class Writer {
             putLong(0);
             return;
         }
-        used.add(value);
-        MemorySegment address = value.nativeHandle().address();
-        if (givesObjects) {
-            address = library.copy(address);
+        MemorySegment address;
+        if (call != null) {
+            address = call.in(value);
+        } else {
+            address = value.nativeHandle().copyFor(library);
             given.add(address);
         }
         putLong(address.address());
@@ -78,11 +78,6 @@ public final class Writer {
 
     long size() {
         return size;
-    }
-
-    /** The objects whose handles were packed; they must stay reachable during the call. */
-    List<Object> used() {
-        return used;
     }
 
     MemorySegment copyTo(Arena arena) {

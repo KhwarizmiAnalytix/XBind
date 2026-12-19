@@ -89,6 +89,40 @@ def arities(fn: Function) -> list[int]:
     return list(range(required, len(fn.params) + 1))
 
 
+def text_factory(cls: Class, *languages: str) -> Function | None:
+    """The ``from_string`` that makes an object of ``cls`` from text, if there is one.
+
+    The method must be public and static, take the text and nothing else that C++ does not
+    default, and return the class itself, by value or as a shared pointer. Every language then
+    builds the object from the text: ``DayCountFraction("ACT/360")`` in Python, a constructor in
+    Java and C#, ``.NEW`` in Excel when the class has no public constructor there, and the text
+    of a cell wherever Excel expects an object of the class.
+    """
+    for m in cls.methods:
+        t = m.returns
+        makes = (
+            t.category == "shared_ptr"
+            and not t.ref
+            and t.args[0].name == cls.qualname
+            or t.category == "record"
+            and not t.ref
+            and t.name == cls.qualname
+        )
+        if (
+            m.name == "from_string"
+            and m.kind == "static"
+            and m.access == "public"
+            and not m.override_only
+            and selected(m.only, *languages)
+            and makes
+            and m.params
+            and m.params[0].type.category in ("string", "string_view")
+            and arities(m)[0] == 1
+        ):
+            return m
+    return None
+
+
 def virtuals(cls: Class, index: TypeIndex) -> list[tuple[Function, str]]:
     """Virtual methods that a class derived from ``cls`` may or must override, each with the
     class it belongs to, most-derived first."""

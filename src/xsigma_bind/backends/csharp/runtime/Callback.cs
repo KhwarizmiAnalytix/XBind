@@ -139,7 +139,7 @@ internal sealed unsafe class Callback
             return 1;
         }
         Reader input = new(c.library, args, size);
-        Writer output = new(c.library, true);
+        Writer output = new(c.library, null);
         try
         {
             try

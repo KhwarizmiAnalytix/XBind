@@ -131,3 +131,55 @@ def test_types_that_cannot_cross(
     message = _problem(params, returns)
     assert expected in message
     assert not expected or 'M_ONLY("python")' in message
+
+
+def _text_class(extensible: bool) -> Class:
+    """An abstract class made only by ``from_string(text, int = 0)``."""
+    me = TypeRef("record", "m::thing", name="m::thing")
+    factory = Function(
+        "from_string",
+        "from_string",
+        "static",
+        [
+            Param("text", TypeRef("string_view", "std::string_view")),
+            Param("n", INT, default="0"),
+        ],
+        TypeRef("shared_ptr", "std::shared_ptr<const m::thing>", args=[me]),
+    )
+    return Class(
+        qualname="m::thing",
+        name="thing",
+        exposed_name="thing",
+        header="m/thing.h",
+        abstract=True,
+        extensible=extensible,
+        methods=[factory],
+    )
+
+
+def test_a_class_made_from_text_has_a_constructor_that_reads_it() -> None:
+    """Java and C# get ``new Thing(text)``, as Python gets ``Thing(text)``."""
+    module = Module(name="M", namespace="m", prefix="M", classes=[_text_class(False)])
+    made = {
+        f.name: f
+        for f in make_plan(module, TypeIndex(module)).functions
+        if f.kind == "constructor"
+    }
+    assert sorted(made) == ["m_thing_new__string", "m_thing_new__string_int"]
+    assert all(
+        f.source is not None and f.source.name == "from_string" for f in made.values()
+    )
+    source = next(
+        f.content
+        for f in CApiBackend().generate(module, TypeIndex(module), GenerateOptions())
+        if f.path.endswith(".cpp")
+    )
+    assert (
+        "wrap(std::const_pointer_cast<m::thing>(m::thing::from_string(v0)))" in source
+    )
+
+
+def test_a_class_that_scripts_extend_keeps_its_own_constructors() -> None:
+    module = Module(name="M", namespace="m", prefix="M", classes=[_text_class(True)])
+    plan = make_plan(module, TypeIndex(module))
+    assert not [f for f in plan.functions if f.kind == "constructor"]

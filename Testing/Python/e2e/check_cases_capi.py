@@ -58,6 +58,15 @@ def fails(status: int, message: str, name: str, *args: Any, out: Any = None) -> 
         raise AssertionError(f"{name} did not fail")
 
 
+def check_selection() -> None:
+    instance = obj("interpolator_new__void")
+    assert number("interpolator_evaluate__double", instance, 4.0) == 9.0
+    assert number("interpolate__double", 4.0) == 9.0
+    assert number("annotated_interpolate__double", 4.0) == 9.0
+    assert not hasattr(lib, "cases_interpolate__int")
+    lib.cases_release(instance)
+
+
 def check_null() -> None:  # M1
     price = "price__shared_ptr_curve"
     fails(INVALID, "object argument is NULL", price, None, out=ct.c_double)

@@ -1,0 +1,10 @@
+[library]
+target = "Arithmetic"
+include = ["public"]
+headers = ["public/math.hpp"]
+
+[bindings]
+languages = ["python"]
+
+[expose]
+functions = ["sample::interpolate"]

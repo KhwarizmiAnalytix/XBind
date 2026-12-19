@@ -1,0 +1,7 @@
+[library]
+target = "Sample"
+namespace = "sample"
+headers = ["api.hpp"]
+
+[expose]
+functions = ["scale", "unknown", "scale(double)"]

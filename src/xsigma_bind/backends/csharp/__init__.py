@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -561,14 +561,14 @@ class _CSharp:
                     and sig not in inherited
                 ):
                     declare(
-                        sig, _Method(**{**m.__dict__, "abstract": False, "base": None})
+                        sig, replace(m, abstract=False, base=None)
                     )
         # Nothing stays abstract in a class that C++ implements.
         if not cls.extensible:
             for sig, m in inherited.items():
                 if m.abstract and sig not in own:
                     declare(
-                        sig, _Method(**{**m.__dict__, "abstract": False, "base": None})
+                        sig, replace(m, abstract=False, base=None)
                     )
         every = {**inherited, **own}
         self.members[qualname] = every
@@ -821,7 +821,7 @@ class _CSharp:
                     "}",
                 ]
             doc = self.xmldoc(
-                first.source.doc,
+                replace(first.source.doc, returns=""),  # from_string: a constructor has none
                 "    ",
                 {p.name: n for p, n in zip(first.params, names, strict=True)},
             )
@@ -955,15 +955,7 @@ class _CSharp:
                 "        }",
             ]
             for m in remaining:
-                plain = _Method(
-                    **{
-                        **m.__dict__,
-                        "abstract": False,
-                        "base": None,
-                        "doc": Doc(),
-                        "keyword": "override",
-                    }
-                )
+                plain = replace(m, abstract=False, base=None, doc=Doc(), keyword="override")
                 body += [
                     "",
                     *(

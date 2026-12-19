@@ -102,6 +102,9 @@ public static class CheckCSharp
         Check(new Circle(1.0).Equals(new Circle(1.0)), "equals");
         Check(!new Circle(1.0).Equals(new Circle(2.0)), "not equals");
         Same(new Circle(1.0).GetHashCode(), new Circle(1.0).GetHashCode());
+        // from_string is also a constructor
+        Check(new Circle("2.0").Equals(c), "made from text");
+        Same(new Circle("2.0", Color.Red).Color(), Color.Red);
         Point p = new(3, 4);
         Same(p.Norm(), 5.0);
         Same(p.Norm(1.0), 7.0);
@@ -202,6 +205,31 @@ public static class CheckCSharp
         }
     }
 
+    static void Leases()
+    {
+        LeaseProbe p = new();
+        Same(p.Run(x =>
+        {
+            Thread closer = new(p.Dispose);
+            closer.Start();
+            Check(closer.Join(5000), "Dispose blocked on an in-flight call");
+            Same(LeaseProbe.Live(), 1);
+            Fails<ObjectDisposedException>("closed", () => p.Run(y => y));
+            return x;
+        }), 4.0);
+        Same(LeaseProbe.Live(), 0);
+        LeaseProbe other = new();
+        Fails<ObjectDisposedException>("closed", () => LeaseProbe.Count(new() { other, p }));
+        Same(LeaseProbe.Count(new() { other, other }), 2);
+        Fails<InvalidOperationException>("callback failure", () => other.Run(x =>
+        {
+            other.Dispose();
+            Same(LeaseProbe.Live(), 1);
+            throw new InvalidOperationException("callback failure");
+        }));
+        Same(LeaseProbe.Live(), 0);
+    }
+
     static void TwoLibraries()
     {
         Holder h = new();
@@ -232,6 +260,7 @@ public static class CheckCSharp
         Objects();
         CSharpClasses();
         CollectionsAndTuples();
+        Leases();
         TwoLibraries();
         Console.WriteLine("ok");
         return 0;

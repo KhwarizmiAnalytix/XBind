@@ -150,7 +150,7 @@ final class Callback {
             return 1;
         }
         Reader in = new Reader(c.library, args.reinterpret(size));
-        Writer out = new Writer(c.library, true);
+        Writer out = new Writer(c.library, null);
         try {
             try {
                 c.body.run(self, method, in, out);

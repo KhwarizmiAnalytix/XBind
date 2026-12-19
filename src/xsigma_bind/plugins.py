@@ -36,7 +36,13 @@ Validator = Callable[["Module", "TypeIndex"], "list[Diagnostic]"]
 
 
 def _entry_points(group: str) -> list[EntryPoint]:
-    return sorted(entry_points(group=f"xsigma_bind.{group}"), key=lambda e: e.name)
+    # New group wins when an extension advertises both names.
+    found = {
+        ep.name: ep
+        for prefix in ("xsigma_bind", "xbind")
+        for ep in entry_points(group=f"{prefix}.{group}")
+    }
+    return [found[name] for name in sorted(found)]
 
 
 def _builtin_backends() -> dict[str, type[Backend]]:

@@ -20,10 +20,11 @@ public final class Call implements AutoCloseable {
 
     private final Library library;
     private final Arena arena = Arena.ofConfined();
-    private final List<Object> used = new ArrayList<>();
+    private final List<NativeObject> used = new ArrayList<>();
     private final List<Callback> passed = new ArrayList<>();
     private MemorySegment out;
     private long size;
+    private boolean closed;
     private Callback script;
 
     Call(Library library) {
@@ -32,6 +33,13 @@ public final class Call implements AutoCloseable {
 
     @Override
     public void close() {
+        if (closed) {
+            return;
+        }
+        closed = true;
+        for (NativeObject value : used) {
+            value.nativeHandle().releaseUse();
+        }
         passed.forEach(Callback::drop);
         if (script != null) {
             script.ownerClosed(); // the constructor failed
@@ -46,8 +54,18 @@ public final class Call implements AutoCloseable {
         if (value == null) {
             return MemorySegment.NULL;
         }
-        used.add(value);
-        return value.nativeHandle().address();
+        if (closed) {
+            throw new IllegalStateException("call is closed");
+        }
+        Handle handle = value.nativeHandle();
+        MemorySegment address = handle.acquire();
+        try {
+            used.add(value);
+        } catch (Throwable error) {
+            handle.releaseUse();
+            throw error;
+        }
+        return address;
     }
 
     public MemorySegment in(String value) {
@@ -74,9 +92,8 @@ public final class Call implements AutoCloseable {
 
     /** {@link #size()} then gives its size, the next C argument. */
     public <T> MemorySegment pack(Codec<T> codec, T value) {
-        Writer w = new Writer(library, false);
+        Writer w = new Writer(library, this);
         codec.write(w, value);
-        used.addAll(w.used());
         size = w.size();
         return w.copyTo(arena);
     }

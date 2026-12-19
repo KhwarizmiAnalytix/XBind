@@ -1,15 +1,16 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-"""``xsigma-bind`` command line.
+"""``xbind`` command line.
 
-xsigma-bind parse    --module DateTime --prefix DATETIME --include-dir include --out api.json
-xsigma-bind generate --model api.json --lang python --out build/bindings/python
-xsigma-bind check    --model api.json
-xsigma-bind outputs  --lang python --module DateTime --include-dir include
-xsigma-bind init     path/to/DateTime      # create bindings/, the packaging project
-xsigma-bind macros   DATETIME              # annotation macros for the export header
-xsigma-bind info
+xbind parse    --config xbind.toml --out api.json
+xbind parse    --module DateTime --prefix DATETIME --include-dir include --out api.json
+xbind generate --model api.json --lang python --out build/bindings/python
+xbind check    --model api.json
+xbind outputs  --lang python --module DateTime --include-dir include
+xbind init     path/to/DateTime      # create bindings/, the packaging project
+xbind macros   DATETIME              # annotation macros for the export header
+xbind info
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ def _languages(text: str) -> tuple[str, ...]:
     unknown = [x for x in langs if x not in plugins.backends()]
     if unknown:
         raise SystemExit(
-            f"xsigma-bind: unknown language(s): {', '.join(unknown)}; "
+            f"xbind: unknown language(s): {', '.join(unknown)}; "
             f"available: {', '.join(sorted(plugins.backends()))}"
         )
     return langs
@@ -103,9 +104,39 @@ def cmd_parse(args: argparse.Namespace) -> int:
     from xsigma_bind.model.resolve import resolve
     from xsigma_bind.model.validate import validate
 
+    expose: dict[str, list[str]] = {}
+    annotations: dict[str, list[str]] = {}
+    if args.config:
+        from xsigma_bind import project
+
+        config = project.load(args.config)
+        roots, headers = project.paths(args.config, config)
+        args.module = args.module or config.target
+        args.prefix = args.prefix or config.prefix
+        args.package = args.package or config.package
+        args.namespace = args.namespace or config.namespace
+        args.version = args.version or config.version
+        args.excel_prefix = args.excel_prefix or config.excel_prefix
+        args.languages = args.languages or ",".join(config.languages)
+        args.include_dir = args.include_dir or [str(p) for p in roots]
+        args.headers = args.headers or [str(p) for p in headers]
+        expose = config.expose
+        annotations = config.annotations
+    if not args.module or not args.prefix or not args.include_dir:
+        raise BindError(
+            [
+                Diagnostic(
+                    Severity.ERROR,
+                    "provide --config or --module, --prefix and --include-dir",
+                )
+            ]
+        )
+    args.languages = args.languages or "python"
     flags: list[str] = []
     for f in args.flags_file or []:
         flags += flagmod.read_flags_file(Path(f))
+    for f in args.cmake_options or []:
+        flags += flagmod.cmake_options(Path(f))
     if args.compile_commands:
         flags += flagmod.from_compile_commands(
             Path(args.compile_commands), Path(args.include_dir[0])
@@ -123,9 +154,15 @@ def cmd_parse(args: argparse.Namespace) -> int:
         std=args.std,
         flags=flags,
         libclang=args.libclang,
+        config=args.config,
+        expose=expose,
+        annotations=annotations,
     )
     result = parse(opts)
     imported = _imports(args.imports or [])
+    from xsigma_bind.frontend.abi import record
+
+    record(result, opts, imported)
     result.module.imports = sorted(m.name for m in imported)
     libraries = {
         name: args.package or args.module.lower() for name in args.library or []
@@ -142,14 +179,14 @@ def cmd_parse(args: argparse.Namespace) -> int:
     _print(diags)
     if any(d.severity is Severity.ERROR for d in diags):
         n = sum(d.severity is Severity.ERROR for d in diags)
-        print(f"xsigma-bind: {n} error(s); api.json not written", file=sys.stderr)
+        print(f"xbind: {n} error(s); api.json not written", file=sys.stderr)
         return 1
     out = Path(args.out)
     if args.check:
         current = out.read_text(encoding="utf-8") if out.exists() else ""
         if current != io.dumps(result.module):
             print(
-                f"xsigma-bind: {out} is out of date; regenerate it with `xsigma-bind parse`",
+                f"xbind: {out} is out of date; regenerate it with `xbind parse`",
                 file=sys.stderr,
             )
             return 1
@@ -170,7 +207,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
     backend_cls = plugins.backends()[args.lang]
     if SCHEMA_VERSION not in backend_cls.schema_versions:
         raise SystemExit(
-            f"xsigma-bind: backend '{args.lang}' does not read schema "
+            f"xbind: backend '{args.lang}' does not read schema "
             f"version {SCHEMA_VERSION}"
         )
     options = GenerateOptions(
@@ -241,15 +278,17 @@ def cmd_init(args: argparse.Namespace) -> int:
     repo = Path(args.repo).resolve()
     overrides = {
         k: getattr(args, k) or ""
-        for k in ("target", "prefix", "namespace", "package", "version")
+        for k in ("target", "prefix", "namespace", "package", "version", "include_dir")
     }
     for path in project.init(repo, overrides, args.force):
         print(f"wrote {path}")
-    config = project.load(repo / "bindings" / project.CONFIG)
+    config = project.load(project.config_file(repo))
     roots = [repo / d for d in config.include]
-    if not annotated_headers(discover_headers(roots), config.prefix):
+    if not config.expose and not annotated_headers(
+        discover_headers(roots), config.prefix
+    ):
         print(
-            f"next: no header uses {config.prefix}_EXPOSE yet. Add the output of `xsigma-bind "
+            f"next: select declarations in [expose] or add the output of `xbind "
             f"macros {config.prefix}` to the export header and annotate the API."
         )
     return 0
@@ -262,6 +301,30 @@ def cmd_merge_jars(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_config(args: argparse.Namespace) -> int:
+    """Resolve all paths once for CMake, using the CLI's TOML reader."""
+    from xsigma_bind import project
+
+    c = project.load(args.config)
+    roots, headers = project.paths(args.config, c)
+    print(
+        json.dumps(
+            {
+                "target": c.target,
+                "prefix": c.prefix,
+                "namespace": c.namespace,
+                "package": c.package,
+                "version": c.version,
+                "excel_prefix": c.excel_prefix,
+                "languages": ";".join(c.languages),
+                "include_dir": ";".join(p.as_posix() for p in roots),
+                "headers": ";".join(p.as_posix() for p in headers),
+            }
+        )
+    )
+    return 0
+
+
 def cmd_macros(args: argparse.Namespace) -> int:
     from xsigma_bind.project import macro_block
 
@@ -270,7 +333,7 @@ def cmd_macros(args: argparse.Namespace) -> int:
 
 
 def cmd_info(args: argparse.Namespace) -> int:
-    print(f"XsigmaBind {__version__} (api.json schema {SCHEMA_VERSION})")
+    print(f"XBind {__version__} (api.json schema {SCHEMA_VERSION})")
     print(f"cmake dir      : {Path(__file__).parent / 'cmake'}")
     try:
         from xsigma_bind.frontend import libclang
@@ -299,13 +362,13 @@ def cmd_cmake_dir(_args: argparse.Namespace) -> int:
 
 
 # ---------------------------------------------------------------------- parser
-def _common_module(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--module", required=True, help="library name, e.g. DateTime")
-    p.add_argument("--package", help="Python import name, e.g. khwarizmi.datetime")
+def _common_module(p: argparse.ArgumentParser, required: bool = True) -> None:
+    p.add_argument("--module", required=required, help="library name, e.g. DateTime")
+    p.add_argument("--package", help="Python import name, e.g. example.dates")
     p.add_argument(
         "--include-dir",
         action="append",
-        required=True,
+        required=required,
         help="public include directory (repeatable); only declarations under it "
         "are read",
     )
@@ -319,18 +382,17 @@ def _common_module(p: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="xsigma-bind",
+        prog="xbind",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("--version", action="version", version=f"XsigmaBind {__version__}")
+    ap.add_argument("--version", action="version", version=f"XBind {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("parse", help="annotated headers -> api.json")
-    _common_module(p)
-    p.add_argument(
-        "--prefix", required=True, help="annotation macro prefix, e.g. DATETIME"
-    )
+    p = sub.add_parser("parse", help="C++ annotations or TOML selection -> api.json")
+    _common_module(p, False)
+    p.add_argument("--config", type=Path, help="xbind.toml configuration")
+    p.add_argument("--prefix", help="annotation macro prefix, e.g. DATETIME")
     p.add_argument("--namespace", help="C++ namespace, e.g. datetime")
     p.add_argument("--excel-prefix", help="Excel function prefix, e.g. DT")
     p.add_argument(
@@ -345,6 +407,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-I", action="append", help="extra include directory")
     p.add_argument("-D", action="append", help="extra preprocessor definition")
     p.add_argument("--std", default="c++20", help="C++ standard (default: c++20)")
+    p.add_argument("--cmake-options", action="append", help=argparse.SUPPRESS)
     p.add_argument("--libclang", help="libclang shared library to use")
     p.add_argument(
         "--import",
@@ -360,7 +423,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument(
         "--languages",
-        default="python",
         help="languages to validate for (comma separated; default: python)",
     )
     p.add_argument("--out", required=True, help="api.json to write")
@@ -425,7 +487,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--force", action="store_true", help="overwrite files written by hand"
     )
+    p.add_argument(
+        "--include-dir", help="public header directory relative to the repository"
+    )
     p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("config", help="print resolved project settings for build tools")
+    p.add_argument("config", type=Path)
+    p.set_defaults(func=cmd_config)
 
     p = sub.add_parser("merge-jars", help="combine platform builds of one Java binding")
     p.add_argument("jars", nargs="+", type=Path)
@@ -443,7 +512,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_info)
 
     p = sub.add_parser(
-        "cmake-dir", help="print the directory holding XsigmaBindConfig.cmake"
+        "cmake-dir", help="print the directory holding XBindConfig.cmake"
     )
     p.set_defaults(func=cmd_cmake_dir)
     return ap
@@ -457,7 +526,7 @@ def main(argv: list[str] | None = None) -> int:
         _print(exc.diagnostics)
         return 1
     except FileNotFoundError as exc:
-        print(f"xsigma-bind: {exc}", file=sys.stderr)
+        print(f"xbind: {exc}", file=sys.stderr)
         return 1
 
 

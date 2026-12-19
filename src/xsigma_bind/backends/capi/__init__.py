@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from xsigma_bind import __version__, plugins
-from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec
+from xsigma_bind.backends import GeneratedFile, GenerateOptions, OutputSpec, abi
 from xsigma_bind.backends.capi.plan import (
     DIRECT,
     LANGUAGES,
@@ -354,9 +354,17 @@ class _Writer:
         ]
         q = cls.qualname if cls else ""
         if fn.kind == "constructor":
+            made = f"std::make_shared<{q}>({joined})"
+            if src is not None and src.kind == "static":
+                # from_string: the object the caller makes is its own, so not read-only.
+                made = (
+                    f"std::make_shared<{q}>({q}::{src.name}({joined}))"
+                    if src.returns.category == "record"
+                    else f"std::const_pointer_cast<{q}>({q}::{src.name}({joined}))"
+                )
             return [
                 *decls,
-                f"*{_RT}::out(result) = {_RT}::wrap(std::make_shared<{q}>({joined}));",
+                f"*{_RT}::out(result) = {_RT}::wrap({made});",
                 *kept,
             ]
         if fn.kind == "script":
@@ -501,6 +509,8 @@ class _Writer:
             f'#include "{p}_capi.h"',
             "",
             '#include "xsigma_capi_runtime.h"',
+            "#include <cstddef>",
+            "#include <cstdint>",
             "",
             *object_support(mods, self.index, self.plan.module),
             "",
@@ -523,7 +533,7 @@ class _Writer:
                 f"        static const std::string id = {_RT}::build_id(",
                 f'            "{m.headers_digest}", {{',
                 *sizes,
-                "        });",
+                f"        }}, {abi.expression(m)});",
                 "        return id.c_str();",
                 "    }",
             ]

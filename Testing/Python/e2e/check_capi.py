@@ -157,7 +157,7 @@ def square(side: float) -> Script:
 
 
 def check_values() -> None:
-    assert lib.demo_capi_version() == 2
+    assert lib.demo_capi_version() == 3
     assert len(lib.demo_build_id(b"Demo").split(b":")[0]) == 64
     assert lib.demo_build_id(b"Other") is None
     assert packed("next_weekday__date", 20261127) == struct.pack("=bbq", 1, 1, 20261130)

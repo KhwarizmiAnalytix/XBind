@@ -7,9 +7,8 @@ import java.lang.ref.Cleaner;
 /**
  * Base of every generated class: a C++ object shared between Java and C++.
  *
- * <p>The garbage collector releases Java's share eventually; {@link #close()} does it at once.
- * C++ keeps the object for as long as it uses it. Do not close an object while another thread
- * is calling one of its methods.
+ * <p>{@link #close()} rejects new uses immediately. Calls already using the handle
+ * retain it until they return. This does not synchronize mutations of the C++ object.
  */
 public abstract class NativeObject implements AutoCloseable {
     private static final Cleaner CLEANER = Cleaner.create();

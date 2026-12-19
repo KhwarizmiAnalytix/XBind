@@ -202,9 +202,18 @@ class _Writer:
                 given.append(self.argument(p, c))
         args = ", ".join(given)
         if fn.kind == "new":
+            made = f"std::make_shared<{q}>({args})"
+            if (
+                src.kind == "static"
+            ):  # from_string; what a formula makes is its own: not const
+                made = (
+                    f"std::make_shared<{q}>({q}::{src.name}({args}))"
+                    if src.returns.category == "record"
+                    else f"std::const_pointer_cast<{q}>({q}::{src.name}({args}))"
+                )
             return [
                 *held,
-                f"auto made = std::make_shared<{q}>({args});",
+                f"auto made = {made};",
                 *kept,
                 f"return {_XL}::result(made);",
             ]
@@ -300,8 +309,7 @@ class _Writer:
             help_.append(
                 (
                     fn.cls.exposed_name,
-                    f"Object made by another cell{' or its text' if by_text else ''}: "
-                    f"{fn.cls.exposed_name}.",
+                    f"Object made by another cell{' or its text' if by_text else ''}: {fn.cls.exposed_name}.",
                 )
             )
         for i, p in enumerate(fn.params):

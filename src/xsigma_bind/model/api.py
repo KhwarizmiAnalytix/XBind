@@ -260,7 +260,7 @@ class Module:
     name: str
     prefix: str
     namespace: str = ""
-    #: Python import name, e.g. "khwarizmi.datetime".
+    #: Python import name, e.g. "example.dates".
     package: str = ""
     excel_prefix: str = ""
     version: str = ""
@@ -272,6 +272,10 @@ class Module:
     libraries: dict[str, str] = field(default_factory=dict)
     #: Fingerprint of those headers; an importing module must see the same ones.
     headers_digest: str = ""
+    #: Parse-time class layouts, compiler settings and imported build identities.
+    abi_digest: str = ""
+    #: Header conditionals to check again when compiling each native wrapper.
+    abi_macros: list[str] = field(default_factory=list)
     #: Names of modules whose api.json was imported (their types resolve as imported).
     imports: list[str] = field(default_factory=list)
     classes: list[Class] = field(default_factory=list)

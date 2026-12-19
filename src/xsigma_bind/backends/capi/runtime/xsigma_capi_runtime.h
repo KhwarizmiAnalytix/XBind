@@ -733,7 +733,8 @@ template <typename T, typename V> void pack(const V& value, uint8_t** data, int6
 // Differs between two libraries whose classes do not have the same layout: built from other
 // headers, by another compiler or standard library, or with other definitions.
 inline std::string build_id(
-    const char* headers, std::initializer_list<std::pair<std::size_t, std::size_t>> sizes)
+    const char* headers, std::initializer_list<std::pair<std::size_t, std::size_t>> sizes,
+    const std::string& configuration)
 {
     std::string out = headers;
 #if defined(_MSC_VER)
@@ -760,7 +761,7 @@ inline std::string build_id(
             hash = (hash ^ x) * 1099511628211ULL;
         }
     }
-    return out + ":" + std::to_string(hash);
+    return out + ":" + std::to_string(hash) + "-" + configuration;
 }
 
 //---------------------------------------------------------------------- callbacks

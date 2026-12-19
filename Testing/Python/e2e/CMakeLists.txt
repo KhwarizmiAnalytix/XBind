@@ -95,12 +95,10 @@ xsigma_add_bindings(
 set(CASES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../fixtures/cases")
 add_library(cases INTERFACE)
 target_include_directories(cases INTERFACE "${CASES_DIR}/include")
-xsigma_add_bindings(
+xbind_add_bindings(
   cases
-  PREFIX
-  CASES
-  NAMESPACE
-  cases
+  CONFIG
+  "${CASES_DIR}/xbind.toml"
   MODULE
   Cases
   PACKAGE
@@ -115,3 +113,13 @@ xsigma_add_bindings(
 
 # One interpreter for the modules of both libraries.
 xsigma_add_python_interpreter(demopython demo second)
+
+# Build the exact same generated source twice, changing only the layout macro.
+add_library(layout INTERFACE)
+set(_probe "${CMAKE_CURRENT_BINARY_DIR}/layout")
+xbind_add_bindings(layout CONFIG layout/xbind.toml OUTPUT_DIR "${_probe}")
+add_library(layout_alt SHARED "${_probe}/c/cpp/layout_capi.cpp")
+target_compile_definitions(layout_alt PRIVATE ALTERNATIVE_LAYOUT=1)
+target_include_directories(layout_alt PRIVATE "${_probe}/c/include" "${_probe}/c/cpp" layout)
+set_target_properties(layout_alt PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${_probe}/alt" LIBRARY_OUTPUT_DIRECTORY "${_probe}/alt")

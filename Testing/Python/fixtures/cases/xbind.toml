@@ -1,0 +1,8 @@
+[library]
+target = "cases"
+namespace = "cases"
+include = ["include"]
+
+[expose]
+classes = ["interpolator"]
+functions = ["cases::interpolate(double)"]

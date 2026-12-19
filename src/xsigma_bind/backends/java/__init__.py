@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import warnings
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -488,16 +488,12 @@ class _Java:
                     and sig not in own
                     and sig not in inherited
                 ):
-                    own[sig] = _Method(
-                        **{**m.__dict__, "abstract": False, "base": None}
-                    )
+                    own[sig] = replace(m, abstract=False, base=None)
         # Nothing stays abstract in a class that C++ implements.
         if not cls.extensible:
             for sig, m in inherited.items():
                 if m.abstract and sig not in own:
-                    own[sig] = _Method(
-                        **{**m.__dict__, "abstract": False, "base": None}
-                    )
+                    own[sig] = replace(m, abstract=False, base=None)
         every = {**inherited, **own}
         self.members[qualname] = every
         return list(own.values()), every
@@ -742,7 +738,7 @@ class _Java:
                     "}",
                 ]
             doc = self.javadoc(
-                first.source.doc,
+                replace(first.source.doc, returns=""),  # from_string: a constructor has none
                 "    ",
                 {p.name: n for p, n in zip(first.params, names, strict=True)},
             )
@@ -881,9 +877,7 @@ class _Java:
                 "        }",
             ]
             for m in remaining:
-                plain = _Method(
-                    **{**m.__dict__, "abstract": False, "base": None, "doc": Doc()}
-                )
+                plain = replace(m, abstract=False, base=None, doc=Doc())
                 body += [
                     "",
                     *(

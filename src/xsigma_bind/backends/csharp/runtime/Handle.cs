@@ -27,36 +27,62 @@ public sealed class Handle
     /// <summary>The .NET side of an object implemented in .NET, else null.</summary>
     internal Callback? Callback { get; }
 
-    internal nint Address
+    private int users;
+    private bool closed;
+
+    internal nint Acquire()
     {
-        get
+        lock (gate)
         {
-            lock (gate)
+            if (closed)
             {
-                if (address == 0)
-                {
-                    throw new ObjectDisposedException(null, "the native object has been closed");
-                }
-                return address;
+                throw new ObjectDisposedException(null, "the native object has been closed");
             }
+            ++users;
+            return address;
         }
     }
 
-    /// <summary>Releases the native object; does nothing the second time.</summary>
-    internal void Release()
+    internal nint CopyFor(Library target)
+    {
+        nint source = Acquire();
+        try
+        {
+            return target.Copy(source);
+        }
+        finally
+        {
+            ReleaseUse();
+        }
+    }
+
+    internal void ReleaseUse() => Finish(false);
+    internal void Release() => Finish(true);
+
+    // Never hold the gate across native destruction or a managed callback.
+    private void Finish(bool closing)
     {
         nint old;
         lock (gate)
         {
+            if (closing)
+            {
+                closed = true;
+            }
+            else
+            {
+                --users;
+            }
+            if (!closed || users != 0 || address == 0)
+            {
+                return;
+            }
             old = address;
             address = 0;
         }
-        if (old != 0)
-        {
-            GC.SuppressFinalize(this);
-            Library.Release(old);
-            Callback?.OwnerClosed();
-        }
+        GC.SuppressFinalize(this);
+        Library.Release(old);
+        Callback?.OwnerClosed();
     }
 
     ~Handle()

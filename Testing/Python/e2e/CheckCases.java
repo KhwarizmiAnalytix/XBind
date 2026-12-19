@@ -161,6 +161,9 @@ public final class CheckCases {
     }
 
     static void templates() { // B1, B2, W9
+        same(new xsb_cases.Interpolator().evaluate(4.0), 9.0);
+        same(Cases.interpolate(4.0), 9.0);
+        same(Cases.annotatedInterpolate(4.0), 9.0);
         MatrixD m = new MatrixD(2, 3, 1.5);
         same(m.size(), 6L);
         m.set(1, 2, 4.0);

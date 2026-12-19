@@ -772,7 +772,7 @@ struct layout
 };
 
 inline void describe_build(py::module_& m, const char* headers,
-                           std::initializer_list<layout> classes)
+                           std::initializer_list<layout> classes, const std::string& configuration)
 {
     py::dict sizes;
     for (const layout& c : classes)
@@ -782,13 +782,14 @@ inline void describe_build(py::module_& m, const char* headers,
     py::dict build;
     build["abi"]             = build_abi();
     build["headers"]         = headers;
+    build["configuration"]   = configuration;
     build["classes"]         = sizes;
     m.attr("__xsigma_bind__") = build;
 }
 
 /// Imports the package of another library; ``classes`` is how this module sees its classes.
 inline void import_module(const char* package, const char* extension, const char* headers,
-                          std::initializer_list<layout> classes)
+                          std::initializer_list<layout> classes, const std::string& configuration)
 {
     const py::module_ other  = py::module_::import(package);
     const auto        refuse = [&](const std::string& why)
@@ -814,11 +815,15 @@ inline void import_module(const char* package, const char* extension, const char
     {
         refuse("they were built from different headers");
     }
+    if (!build.contains("configuration") || build["configuration"].cast<std::string>() != configuration)
+    {
+        refuse("incompatible class layouts, build options or dependency versions");
+    }
     const py::dict sizes = build["classes"];
     for (const layout& c : classes)
     {
         const py::object here = py::make_tuple(c.size, c.alignment);
-        if (sizes.contains(c.name) && !py::object(sizes[c.name]).equal(here))
+        if (!sizes.contains(c.name) || !py::object(sizes[c.name]).equal(here))
         {
             refuse(std::string(c.name) + " does not have the same size in both, so they were "
                    "compiled with different definitions (-D)");

@@ -222,3 +222,44 @@ def test_what_is_not_made_from_text_is_not_given_as_text() -> None:
         assert text_factory(thing_with(fn)) is None, fn
     assert text_factory(thing_with(from_string(TEXT, only=("excel", "python")))) is not None
     assert text_factory(thing_with()) is None
+
+
+def plan_class(cls: Class) -> dict[str, ExcelFunction]:
+    module = Module(name="M", namespace="m", prefix="M", classes=[cls])
+    sink = DiagnosticSink()
+    functions, _ = plan_excel(module, TypeIndex(module), sink)
+    assert not sink.errors
+    return {f.name: f for f in functions}
+
+
+def source_of(cls: Class) -> str:
+    module = Module(name="M", namespace="m", prefix="M", classes=[cls])
+    files = ExcelBackend().generate(module, TypeIndex(module), GenerateOptions())
+    return files[0].content
+
+
+def test_new_makes_a_class_without_constructor_from_its_text() -> None:
+    """``.NEW`` calls ``from_string`` when the class has no public constructor, abstract or not,
+    as ``BusinessDayConvention("FOLLOWING,GBLO")`` does in Python."""
+    factory = from_string(TEXT, INT, returns=SHARED_THING, defaults=1)
+    cls = thing_with(factory, method("roll", INT))
+    cls.abstract = True
+    new = plan_class(cls)["M.THING.NEW"]
+    assert new.kind == "new"
+    assert new.overloads == {1: factory, 2: factory}
+    made = "auto made = std::const_pointer_cast<m::thing>(m::thing::from_string("
+    assert made in source_of(cls)
+
+    cls = thing_with(from_string(TEXT), method("roll", INT))
+    made = "auto made = std::make_shared<m::thing>(m::thing::from_string("
+    assert made in source_of(cls)
+
+
+def test_new_keeps_a_public_constructor() -> None:
+    ctor = Function("thing", "thing", "constructor", [Param("x", INT)])
+    cls = thing_with(from_string(TEXT), method("roll", INT))
+    cls.constructors = [ctor]
+    assert plan_class(cls)["M.THING.NEW"].overloads == {1: ctor}
+    # Only Python has the constructor: Excel makes the object from its text.
+    ctor.only = ["python"]
+    assert plan_class(cls)["M.THING.NEW"].overloads[1].name == "from_string"

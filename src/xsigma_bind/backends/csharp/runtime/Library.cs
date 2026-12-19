@@ -20,7 +20,7 @@ namespace Xsigma.Bind;
 public sealed unsafe class Library
 {
     public const string PathVariable = "XSIGMA_BIND_LIBRARY_PATH";
-    private const int CapiVersion = 2;
+    private const int CapiVersion = 3;
 
     private sealed record Registered(Type Type, Func<Handle, NativeObject> Make);
 
@@ -96,7 +96,7 @@ public sealed unsafe class Library
         {
             string? mine = library.BuildId(name);
             string? theirs = other.BuildId(name);
-            if (mine is not null && mine != theirs)
+            if (mine is null || mine != theirs)
             {
                 throw new InvalidOperationException(
                     $"{module} and the loaded {name} library were not built with the same C++ "
@@ -199,7 +199,7 @@ public sealed unsafe class Library
     public T View<T>(NativeObject value, string cppName)
         where T : NativeObject
     {
-        nint mine = Copy(value.NativeHandle.Address);
+        nint mine = value.NativeHandle.CopyFor(this);
         GC.KeepAlive(value);
         return (T)Types[cppName].Make(new Handle(this, mine, null));
     }

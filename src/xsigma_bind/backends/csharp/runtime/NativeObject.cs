@@ -9,9 +9,8 @@ namespace Xsigma.Bind;
 /// Base of every generated class: a C++ object shared between .NET and C++.
 /// </summary>
 /// <remarks>
-/// The garbage collector releases .NET's share eventually; <see cref="Dispose"/> does it at
-/// once. C++ keeps the object for as long as it uses it. Do not dispose an object while another
-/// thread is calling one of its methods.
+/// <see cref="Dispose"/> rejects new uses immediately. Calls already using the handle
+/// retain it until they return. This does not synchronize mutations of the C++ object.
 /// </remarks>
 public abstract class NativeObject : IDisposable
 {

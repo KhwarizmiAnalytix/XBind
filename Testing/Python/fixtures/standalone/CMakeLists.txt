@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(IndependentExample VERSION 1.0 LANGUAGES CXX)
+add_library(Arithmetic STATIC arithmetic.cpp)
+target_include_directories(Arithmetic PUBLIC public)
+target_compile_options(Arithmetic PRIVATE -DFACTOR=2)
+target_compile_definitions(Arithmetic PRIVATE OFFSET=1)

@@ -17,26 +17,53 @@ public final class Handle implements Runnable {
         this.callback = callback;
     }
 
-    synchronized MemorySegment address() {
-        if (address == null) {
+    private int users;
+    private boolean closed;
+
+    synchronized MemorySegment acquire() {
+        if (closed) {
             throw new IllegalStateException("the native object has been closed");
         }
+        ++users;
         return address;
     }
 
-    /** Releases the native object; does nothing the second time. */
+    MemorySegment copyFor(Library target) {
+        MemorySegment source = acquire();
+        try {
+            return target.copy(source);
+        } finally {
+            releaseUse();
+        }
+    }
+
+    void releaseUse() {
+        finish(false);
+    }
+
     @Override
     public void run() {
+        finish(true);
+    }
+
+    // Never hold the monitor across a native call: destruction can call into Java.
+    private void finish(boolean closing) {
         MemorySegment old;
         synchronized (this) {
+            if (closing) {
+                closed = true;
+            } else {
+                --users;
+            }
+            if (!closed || users != 0 || address == null) {
+                return;
+            }
             old = address;
             address = null;
         }
-        if (old != null) {
-            library.release(old);
-            if (callback != null) {
-                callback.ownerClosed();
-            }
+        library.release(old);
+        if (callback != null) {
+            callback.ownerClosed();
         }
     }
 }

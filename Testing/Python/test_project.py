@@ -63,16 +63,13 @@ def test_infers_the_library(repo: Path) -> None:
         config.namespace,
         config.version,
         config.package,
-    ) == ("Demo", "DEMO", "demo", "1.2.3", "khwarizmi.demo")
+    ) == ("Demo", "DEMO", "demo", "1.2.3", "demo")
 
 
-def test_what_cannot_be_inferred_is_asked_for(repo: Path) -> None:
+def test_unannotated_library_needs_no_export_macro(repo: Path) -> None:
     (repo / "include" / "demo" / "api.h").unlink()
-    with pytest.raises(
-        BindError, match="(?s)cannot tell the prefix of Demo.*--prefix <value>"
-    ):
-        project.infer(repo, {})
-    assert project.infer(repo, {"prefix": "DEMO"}).prefix == "DEMO"
+    assert project.infer(repo, {}).prefix == "DEMO"
+    assert project.infer(repo, {"prefix": "CUSTOM"}).prefix == "CUSTOM"
 
 
 def test_config_is_kept_and_files_follow_it(repo: Path) -> None:
@@ -99,7 +96,7 @@ def test_config_is_kept_and_files_follow_it(repo: Path) -> None:
     assert 'dependencies = ["khwarizmi-base==2.0"]' in pyproject
     assert 'BINDINGS_LANGUAGES = "python"' in pyproject  # a wheel needs no JDK
     wheel = tomllib.loads(pyproject)["tool"]["cibuildwheel"]
-    assert wheel["test-command"] == 'python -c "import khwarizmi.demo"'
+    assert wheel["test-command"] == 'python -c "import demo"'
     assert not (config.parent / "pom.xml").exists()
 
 
@@ -110,8 +107,8 @@ def test_maven_coordinates_and_dependencies(repo: Path) -> None:
     files = project.render(config)
     assert "pyproject.toml" not in files
     pom = ET.fromstring(files["pom.xml"])
-    assert pom.findtext("{*}groupId") == "khwarizmi"
-    assert pom.findtext("{*}artifactId") == "khwarizmi-demo"
+    assert pom.findtext("{*}groupId") == "demo"
+    assert pom.findtext("{*}artifactId") == "demo"
     assert pom.findtext("{*}version") == "1.2.3"
     dependency = pom.find("{*}dependencies/{*}dependency")
     assert dependency is not None
@@ -132,7 +129,7 @@ def test_other_languages(repo: Path) -> None:
     cmake = (repo / "bindings" / "CMakeLists.txt").read_text(encoding="utf-8")
     assert 'set(BINDINGS_LANGUAGES "python;java;excel" CACHE' in cmake
     assert "EXCEL_PREFIX DM" in cmake and "component java" in cmake
-    assert "xsigma_add_python_interpreter(demopython Demo)" in cmake
+    assert "xbind_add_python_interpreter(demopython Demo)" in cmake
     config.write_text(
         text.replace('["python"]', '["python", "csharp"]'), encoding="utf-8"
     )
@@ -170,7 +167,7 @@ def test_never_overwrites_hand_written_files(repo: Path) -> None:
     (repo / "bindings").mkdir()
     mine = repo / "bindings" / "CMakeLists.txt"
     mine.write_text("# mine\n", encoding="utf-8")
-    with pytest.raises(BindError, match="was not written by xsigma-bind"):
+    with pytest.raises(BindError, match="was not written by xbind"):
         project.init(repo, {})
     assert mine.read_text(encoding="utf-8") == "# mine\n"
 
@@ -180,7 +177,7 @@ def test_config_mistakes_are_reported(repo: Path) -> None:
     config = repo / "bindings" / project.CONFIG
     text = config.read_text(encoding="utf-8")
     config.write_text(text.replace("namespace =", "namespce ="), encoding="utf-8")
-    with pytest.raises(BindError, match="unknown key 'library.namespce'; missing key"):
+    with pytest.raises(BindError, match="unknown key 'library.namespce'"):
         project.load(config)
     with pytest.raises(BindError, match="--prefix would be ignored"):
         project.init(repo, {"prefix": "X"})
@@ -282,9 +279,9 @@ def test_generated_wheel_imports(repo: Path, tmp_path: Path) -> None:
     site = tmp_path / "unpacked"
     with ZipFile(wheel) as package:
         package.extractall(site)
-    assert (site / "khwarizmi" / "demo" / "api.json").is_file()
+    assert (site / "demo" / "api.json").is_file()
     assert (
-        (site / "khwarizmi" / "demo" / "__init__.py")
+        (site / "demo" / "__init__.py")
         .read_text("utf-8")
         .startswith("# Example notice\n")
     )
@@ -292,7 +289,7 @@ def test_generated_wheel_imports(repo: Path, tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "import khwarizmi.demo as d; assert d.Circle(2).radius() == 2",
+            "import demo as d; assert d.Circle(2).radius() == 2",
         ],
         cwd=site,
         check=True,
@@ -319,13 +316,13 @@ def test_generated_project_builds_and_installs(repo: Path, tmp_path: Path) -> No
         capture_output=True,
     )
     shutil.rmtree(build)  # the package must not depend on the build tree
-    package = prefix / "khwarizmi" / "demo"
+    package = prefix / "demo"
     assert (package / "api.json").is_file()
     proc = subprocess.run(
         [
             sys.executable,
             "-c",
-            "import khwarizmi.demo as d; print(d.Circle(2.0).radius())",
+            "import demo as d; print(d.Circle(2.0).radius())",
         ],
         env={**os.environ, "PYTHONPATH": str(prefix)},
         capture_output=True,
@@ -333,3 +330,18 @@ def test_generated_project_builds_and_installs(repo: Path, tmp_path: Path) -> No
         check=False,
     )
     assert proc.stdout.strip() == "2.0", proc.stdout + proc.stderr
+
+
+def test_legacy_config_keeps_package_and_regenerates_old_files(repo: Path) -> None:
+    folder = repo / "bindings"
+    folder.mkdir()
+    config = project.infer(repo, {"package": "khwarizmi.demo"})
+    old = folder / "xsigma-bind.toml"
+    old.write_text(project.dumps(config), "utf-8")
+    cmake = folder / "CMakeLists.txt"
+    cmake.write_text("# Generated by `xsigma-bind init`\n", "utf-8")
+    project.init(repo, {})
+    text = cmake.read_text("utf-8")
+    assert "khwarizmi.demo" in text and "xsigma-bind.toml" in text
+    assert not (folder / "xbind.toml").exists()
+    assert not project.init(repo, {})

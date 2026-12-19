@@ -13,18 +13,17 @@ namespace Xsigma.Bind;
 public sealed unsafe class Writer
 {
     private readonly Library library;
-    private readonly bool givesObjects;
+    private readonly Call? call;
     private readonly List<nint> given = new();
-    private readonly List<object> used = new();
     private byte[] data = new byte[64];
     private int size;
 
     /// <param name="library">the library that owns the objects</param>
-    /// <param name="givesObjects">the reader will own the packed objects, so pack new handles</param>
-    internal Writer(Library library, bool givesObjects)
+    /// <param name="call">owns argument leases, or null for a callback returning owned copies</param>
+    internal Writer(Library library, Call? call)
     {
         this.library = library;
-        this.givesObjects = givesObjects;
+        this.call = call;
     }
 
     private int Grow(int bytes)
@@ -75,20 +74,20 @@ public sealed unsafe class Writer
             PutLong(0);
             return;
         }
-        used.Add(value);
-        nint address = value.NativeHandle.Address;
-        if (givesObjects)
+        nint address;
+        if (call is not null)
         {
-            address = library.Copy(address);
+            address = call.In(value);
+        }
+        else
+        {
+            address = value.NativeHandle.CopyFor(library);
             given.Add(address);
         }
         PutLong(address);
     }
 
     internal long Size => size;
-
-    /// <summary>The objects whose handles were packed; they must stay reachable during the call.</summary>
-    internal List<object> Used => used;
 
     internal nint CopyTo(Call call)
     {
