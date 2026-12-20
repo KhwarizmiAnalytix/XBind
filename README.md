@@ -173,6 +173,7 @@ Test the packaged artifacts in a consumer project before publishing.
 - [Java binding pipeline](docs/java-binding-pipeline.md) covers generated classes and native C ABI calls.
 - [C# binding pipeline](docs/csharp-binding-pipeline.md) covers generated assemblies and function pointers.
 - [Excel binding pipeline](docs/excel-binding-pipeline.md) covers native XLL functions and handles.
+- [Documentation generation potential](docs/documentation-generation-potential.md) describes existing generated docs and opportunities for API references and stubs.
 - [Integration guide](docs/integration.md) covers overloads, dependencies, packaging and upgrades.
 - [Language guide](docs/languages.md) maps C++ types, exceptions and object lifetimes.
 - [Annotation reference](docs/annotations.md) covers macros, matrix buffers and Excel object names.
