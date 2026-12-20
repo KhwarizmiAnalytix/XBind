@@ -3,10 +3,10 @@
 
 # End-to-end check: build the demo fixture library and its generated Python
 # module. cmake -S Testing/Python/e2e -B build-e2e -G Ninja
-# -DXsigmaBind_DIR=$(xsigma-bind cmake-dir) \ -DPython3_EXECUTABLE=$(which
+# -DXBind_DIR=$(xbind cmake-dir) \ -DPython3_EXECUTABLE=$(which
 # python)
 cmake_minimum_required(VERSION 3.20)
-project(XsigmaBindDemo VERSION 0.1.0 LANGUAGES CXX)
+project(XBindDemo VERSION 0.1.0 LANGUAGES CXX)
 
 # What users get: some casts across modules only fail when optimized.
 if(NOT CMAKE_BUILD_TYPE)
@@ -22,7 +22,7 @@ set_target_properties(
   demo PROPERTIES POSITION_INDEPENDENT_CODE ON CXX_STANDARD 20
 )
 
-find_package(XsigmaBind REQUIRED)
+find_package(XBind REQUIRED)
 option(DEMO_JAVA "Also build the jars (needs a JDK)" OFF)
 option(DEMO_CSHARP "Also build the assemblies (needs .NET 8 and Roslyn)" OFF)
 set(_languages python capi excel)
@@ -32,7 +32,7 @@ endif()
 if(DEMO_CSHARP)
   list(APPEND _languages csharp)
 endif()
-xsigma_add_bindings(
+xbind_add_bindings(
   demo
   PREFIX
   DEMO
@@ -58,7 +58,7 @@ add_executable(capi_codec capi_codec.cpp)
 target_include_directories(
   capi_codec
   PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/xsigma_bind/backends/capi/runtime"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../src/xbind/backends/capi/runtime"
 )
 
 # A library that depends on the demo and reuses its generated types.
@@ -67,7 +67,7 @@ target_include_directories(
   second INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/second/include"
 )
 target_link_libraries(second INTERFACE demo)
-xsigma_add_bindings(
+xbind_add_bindings(
   second
   PREFIX
   SECOND
@@ -112,7 +112,7 @@ xbind_add_bindings(
 )
 
 # One interpreter for the modules of both libraries.
-xsigma_add_python_interpreter(demopython demo second)
+xbind_add_python_interpreter(demopython demo second)
 
 # Build the exact same generated source twice, changing only the layout macro.
 add_library(layout INTERFACE)

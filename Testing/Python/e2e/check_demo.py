@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-"""Runs against the built xsb_demo package (PYTHONPATH=<build>/xsigma_bind/python).
+"""Runs against the built xsb_demo package (PYTHONPATH=<build>/xbind/python).
 
 Covers plan section 8 items 3-5 for Python: value kinds, handles, enums, overloads,
 defaults, operators, callbacks, multiple inheritance, script subclasses used by C++,
@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import enum
 import gc
+import inspect
 import sys
 
 import xsb_demo as d
@@ -83,6 +84,17 @@ def check_handles() -> None:
     )
     assert d.Circle("2.5", d.Color.RED).color is d.Color.RED
     assert d.Circle.from_string("2.5") == text
+    # The factory allocates a genuinely const circle. Its inherited setter must refuse writes.
+    for frozen in (text, d.Circle(text="2.5"), d.Circle.from_string("2.5")):
+        try:
+            frozen.color = d.Color.RED
+        except TypeError as exc:
+            assert "read-only" in str(exc)
+        else:
+            raise AssertionError("const circle became writable")
+    mutable = d.Circle(2.5)
+    mutable.color = d.Color.RED
+    assert mutable.color is d.Color.RED
     try:
         d.Circle("wide")
     except ValueError:
@@ -172,6 +184,36 @@ def check_package_behaviour() -> None:
         else:
             raise AssertionError(f"{abstract.__name__} was instantiated")
     assert isinstance(Square(1.0), d.Shape)
+
+    # Shape(key) is what from_string returns: a shape that a script wrote is that object
+    # itself, not a second one that the abstract class guard refused. Any other argument is
+    # still the abstract class's own constructor.
+    mine = Square(2.0)
+    d.ShapeRegistry.register_shape("MINE", mine)
+    d.ShapeRegistry.register_shape("CIRCLE", d.Circle(1.0))
+    try:
+        assert d.Shape("MINE") is mine and d.Shape(key="MINE") is mine
+        assert d.Shape("MINE").scaled_area(1.0) == 4.0
+        assert type(d.Shape("CIRCLE")) is d.Circle
+    finally:
+        d.ShapeRegistry.unregister_shape("MINE")
+        d.ShapeRegistry.unregister_shape("CIRCLE")
+    for args in [(d.Color.RED,), ()]:
+        try:
+            d.Shape(*args)
+        except TypeError as exc:
+            assert "abstract" in str(exc), exc
+        else:
+            raise AssertionError(f"Shape{args} was instantiated")
+    try:
+        d.Shape("missing")
+    except IndexError:  # std::out_of_range
+        pass
+    else:
+        raise AssertionError("expected IndexError")
+    # Subclasses keep the usual metaclass, so their signature is their own.
+    assert type(Square) is type(d.WeekendRule)
+    assert list(inspect.signature(Square).parameters) == ["side"]
 
     # A date after 9999-12-31 is an OverflowError, not a TypeError about the return type.
     try:

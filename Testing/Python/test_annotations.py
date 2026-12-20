@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from xsigma_bind import annotations as annot
+from xbind import annotations as annot
 
 
 def test_flags_and_values() -> None:

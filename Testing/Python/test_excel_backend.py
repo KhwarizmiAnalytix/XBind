@@ -10,10 +10,10 @@ import os
 import pytest
 from conftest import GOLDEN, needs_libclang
 
-from xsigma_bind.backends import GenerateOptions, OutputSpec
-from xsigma_bind.backends.excel import ExcelBackend
-from xsigma_bind.diagnostics import DiagnosticSink
-from xsigma_bind.model.api import (
+from xbind.backends import GenerateOptions, OutputSpec
+from xbind.backends.excel import ExcelBackend
+from xbind.diagnostics import DiagnosticSink
+from xbind.model.api import (
     Class,
     Field,
     Function,
@@ -22,7 +22,13 @@ from xsigma_bind.model.api import (
     TypeIndex,
     TypeRef,
 )
-from xsigma_bind.model.excel import ExcelFunction, plan_excel, rank, text_factory
+from xbind.model.excel import (
+    ExcelFunction,
+    handle_parts,
+    plan_excel,
+    rank,
+    text_factory,
+)
 
 INT, DOUBLE = TypeRef("builtin", "int"), TypeRef("builtin", "double")
 VOID = TypeRef("void", "void")
@@ -38,7 +44,7 @@ def test_generated_file_matches_golden(demo) -> None:  # type: ignore[no-untyped
     spec = OutputSpec(module=module.name, package=module.package, headers=())
     assert sorted(ExcelBackend().outputs(spec)) == sorted(f.path for f in files)
     path = GOLDEN / "excel" / files[0].path  # the others are copied as they are
-    if os.environ.get("XSIGMA_BIND_UPDATE_GOLDEN"):
+    if os.environ.get("XBIND_UPDATE_GOLDEN"):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(files[0].content, encoding="utf-8")
     assert path.read_text(encoding="utf-8") == files[0].content
@@ -60,6 +66,26 @@ def method(
         const=const,
         excel=excel,
     )
+
+
+def test_custom_handle_layout() -> None:
+    cls = Class(
+        "m::calendar",
+        "calendar",
+        "calendar",
+        "m.h",
+        methods=[method("to_string", returns=TypeRef("string", "std::string"))],
+        excel_handle="{{LDN}}/{to_string} / {time}",
+    )
+    parts = handle_parts(cls)
+    assert (
+        "".join(text + (name or "") for text, name in parts) == "{LDN}/to_string / time"
+    )
+    cls.excel_handle = "{to_string}"
+    assert handle_parts(cls) == [("", "to_string")]
+    cls.methods[0].const = False
+    with pytest.raises(ValueError, match="to_string"):
+        handle_parts(cls)
 
 
 def plan(
@@ -222,6 +248,9 @@ def test_what_is_not_made_from_text_is_not_given_as_text() -> None:
         assert text_factory(thing_with(fn)) is None, fn
     assert text_factory(thing_with(from_string(TEXT, only=("excel", "python")))) is not None
     assert text_factory(thing_with()) is None
+    python_only = thing_with(from_string(TEXT))
+    python_only.only = ["python"]
+    assert text_factory(python_only) is None
 
 
 def plan_class(cls: Class) -> dict[str, ExcelFunction]:
@@ -247,8 +276,13 @@ def test_new_makes_a_class_without_constructor_from_its_text() -> None:
     new = plan_class(cls)["M.THING.NEW"]
     assert new.kind == "new"
     assert new.overloads == {1: factory, 2: factory}
-    made = "auto made = std::const_pointer_cast<m::thing>(m::thing::from_string("
-    assert made in source_of(cls)
+    source = source_of(cls)
+    assert "auto made = m::thing::from_string(" in source
+    assert (
+        "static auto make(const std::string& text) { return m::thing::from_string(text);"
+        in source
+    )
+    assert "const_pointer_cast" not in source
 
     cls = thing_with(from_string(TEXT), method("roll", INT))
     made = "auto made = std::make_shared<m::thing>(m::thing::from_string("

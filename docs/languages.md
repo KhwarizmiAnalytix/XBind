@@ -23,7 +23,7 @@ What an annotated C++ API looks like to the people who use it. How to annotate i
 | `std::overflow_error` | `OverflowError` | `ArithmeticException` | `OverflowException` | `#VALUE!` |
 | `std::bad_alloc` | `MemoryError` | `OutOfMemoryError` | `OutOfMemoryException` | `#VALUE!` |
 | an exposed exception class | class | class | class | `#VALUE!` |
-| other exceptions | `RuntimeError` | `NativeException` | `Xsigma.Bind.NativeException` | `#VALUE!` |
+| other exceptions | `RuntimeError` | `NativeException` | `XBind.NativeException` | `#VALUE!` |
 
 ## Python
 
@@ -34,7 +34,11 @@ BusinessDayConvention("IMM").roll("2026-12-25", "3M")
 ```
 
 - A class whose static `from_string` returns an object of that class can be constructed from the
-  text. Further parameters need a default: `DayCountFraction("BUS/252", calendar)`.
+  text. Further parameters need a default, as in `DayCountFraction("BUS/252", calendar)`.
+  A constructor backed by a factory returning `shared_ptr<const T>` preserves the factory's
+  read-only protection. For abstract extensible classes, text lookup returns the registered
+  Python object itself. Each overload accepts its own text keyword. These classes can be
+  combined as Python bases even when they come from separate generated packages.
 - Where a date is expected, a number is an Excel date (1900 date system), as in the Excel add-in.
   Types with a `T(double)` constructor handle fractional days themselves. Other types
   require a valid whole-day serial. Types with a compatible `T::from_string` also accept
@@ -42,6 +46,11 @@ BusinessDayConvention("IMM").roll("2026-12-25", "3M")
   A date outside years 1 to 9999 comes back as an `OverflowError` that names the date.
 - An abstract `EXTENSIBLE` class cannot be instantiated (`TypeError`); a script subclass can, and a
   factory such as `from_string` may still return a concrete object.
+- A plain struct (default constructible, no constructor that takes arguments, writable public
+  fields) takes its fields as keywords, as Excel's `.MAKE` takes them as pairs:
+  `SwapTerms(fixed_rate=0.02, legs=[LegTerms(spread=0.001)])`. Each keyword is converted as
+  `obj.field = value` would be, an omitted one keeps its C++ default, and an unknown name raises
+  `TypeError` listing the fields. Fields of exposed base classes count too.
 - A writable list property (a `std::vector` field, or a getter with `set_x`) returns a list that
   writes itself back: `obj.items.append(x)` changes the C++ object, and a change that the setter
   rejects is not kept. A read-only list property (a getter with no `set_x`) returns a list that
@@ -91,6 +100,7 @@ LocalDate next = new BusinessDayConvention("FOLLOWING,MINE").adjust(day);
   calls it, with the same parameters: `new DayCountFraction("ACT/360")`, as in Python. A class
   that scripts may extend (`EXTENSIBLE`) keeps only its own constructors, and a public
   constructor with the same parameters wins. The static `fromString` stays.
+  Both entry points preserve the read-only status of a `shared_ptr<const T>` result.
 
 ## C#
 
@@ -106,11 +116,11 @@ DateOnly next = new BusinessDayConvention("FOLLOWING,MINE").Adjust(day);
 - It needs .NET 8 or later (no .NET Framework) and C# 9 or later; the generated code uses
   function pointers, so the assembly is compiled with `unsafe` code allowed.
 - The classes are in the namespace of the library's package, each dot-separated part in
-  Pascal case (`xsb_demo` becomes `XsbDemo`), and the runtime is in `Xsigma.Bind`.
+  Pascal case (`xsb_demo` becomes `XsbDemo`), and the runtime is in `XBind`.
   Methods and enumerators are Pascal case too (`FOLLOWING_DAY` is `FollowingDay`); when that
   would make two enumerators equal, the C++ names are kept.
 - Every class is `partial`: `bindings/extensions/csharp/<Class>.cs` adds members to it.
-- The native library is found through `XSIGMA_BIND_LIBRARY_PATH`, then beside the assembly
+- The native library is found through `XBIND_LIBRARY_PATH`, then beside the assembly
   (or in `runtimes/<rid>/native`), then in the application's folder. Its dependent shared
   libraries are listed in `<prefix>_capi.libraries` next to it and loaded first.
 - `Dispose()` rejects new calls immediately. Active calls retain their handles until they return. An object that C++
@@ -135,13 +145,14 @@ DateOnly next = new BusinessDayConvention("FOLLOWING,MINE").Adjust(day);
   optional is refused when the bindings are generated.
 - A class whose static `from_string` returns an object of that class also has a constructor that
   calls it, as in Java: `new DayCountFraction("ACT/360")`.
+  A `shared_ptr<const T>` result stays read-only through this constructor.
 
 ## Excel
 
 ```
 A1: =DT.DAY_COUNT_FRACTION.NEW("ACT/360")        ->  day_count_fraction:k3x9q0-1
 A2: =DT.YEARFRAC(A1, B1, C1)                     ->  0.502777…
-A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
+A3: =EXAMPLETYPES.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
 ```
 
 - Names are `<PREFIX>.<CLASS>.<METHOD>`, or what `EXCEL("…")` says. The first argument of a
@@ -149,17 +160,21 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
   inherited methods are under the name of the base class.
 - Where an object is expected, a cell may hold the text that makes it, if its class has a public
   static `from_string` that takes the text and returns the class (the rule that makes
-  `DayCountFraction("ACT/360")` work in Python): `=DT.MARKET_TENOR.KIND("1ECB")`,
-  `=DT.BUSINESS_DAY_CONVENTION.ROLL_MARKET_TENOR(A1, B1, "2IM")`. No cell has to make the object
+  `DayCountFraction("ACT/360")` work in Python): `=DT.EXAMPLETYPES_TENOR.KIND("1ECB")`,
+  `=DT.BUSINESS_DAY_CONVENTION.ROLL_EXAMPLETYPES_TENOR(A1, B1, "2IM")`. No cell has to make the object
   first, and the object that a cell does make is accepted in the same places. The text is read each
-  time the formula is calculated, and the object it makes lasts for that call only. The text of an
-  object has a colon, so it is never read this way: a stale or wrong name still says that no such
-  object exists. A method that a class inherits is under the name of the base class, so it takes
+  time the formula is calculated, and the object it makes lasts for that call only.
+  Excel looks up live handles before trying `from_string`. Text containing a colon
+  always goes through handle lookup. An expired custom handle without a colon
+  can therefore be interpreted as input to `from_string`. A method that a class inherits is under the name of the base class, so it takes
   text only if that base class has the `from_string`.
 - `.NEW` calls a constructor. A class without a public constructor whose `from_string` makes it
   (an abstract class too) gets a `.NEW` that calls `from_string`:
   `=DT.BUSINESS_DAY_CONVENTION.NEW("FOLLOWING,GBLO")`. `.MAKE` builds a class that has public fields: give the name of a
   field, its value, the next name, and so on, in any order. The others keep their default.
+- When `from_string` returns `shared_ptr<const T>`, both literal text and a handle from
+  `.NEW` give a read-only object. Passing it to a method or argument that requires
+  mutable access returns `#VALUE!`.
 - Loading an add-in opens a log window, one for each Excel. It shows, as they happen, what
   every add-in loaded, the reason of every `#VALUE!` and, for a library built with Logging,
   everything it logs. Closing it only hides it: `=<PREFIX>.SHOWLOG()` shows it again.
@@ -171,9 +186,13 @@ A3: =MARKET.IBOR_INDEX_CONVENTION.MAKE("currency", "EUR", "tenor", "3M")
   again. The last 256 replaced ones still work, because inserting a row moves cells without
   calculating them. `=<PREFIX>.HANDLES()` lists them all. Pasting an object as a value therefore
   breaks it sooner or later.
-- The text of an object holds a word that changes each time Excel starts. A reopened workbook
-  shows the old texts until it is calculated (Ctrl+Alt+F9); until then they give `#VALUE!`, never
-  another object.
+- By default a handle looks like `calendar:k3x9q0-7`. The middle part identifies the
+  session. A library can [customize the handle in xbind.toml](annotations.md#excel-object-names)
+  to show `Calendar[LDN].12:35:24-7` or `Calendar[LDN]-7`. The final index distinguishes
+  objects within the add-in session, even when their labels and times match.
+- Custom handles omit the session identifier and can repeat after restarting Excel.
+  Press Ctrl+Alt+F9 when reopening a workbook to recalculate the cells that create objects
+  before using their saved values.
 - Functions that only change an object are left out, because Excel would not know to
   calculate the cells that use it again.
 - Dates use the same serial and text conversions as Python. Format the result cell

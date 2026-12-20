@@ -7,10 +7,10 @@ import json
 
 import pytest
 
-from xsigma_bind.cli import schema_errors
-from xsigma_bind.diagnostics import BindError
-from xsigma_bind.model import io
-from xsigma_bind.model.api import Class, Function, Module, Param, TypeRef
+from xbind.cli import schema_errors
+from xbind.diagnostics import BindError
+from xbind.model import io
+from xbind.model.api import Class, Function, Module, Param, TypeRef
 
 
 def _module() -> Module:

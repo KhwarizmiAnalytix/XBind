@@ -23,29 +23,28 @@ build = ["scikit-build-core>=0.11", "pybind11>=3.1,<3.2", "cmake>=3.20", "ninja"
 dev = ["pytest>=8", "mypy>=1.10", "types-jsonschema", "pybind11>=3.1,<3.2", "ruff>=0.17,<0.18", "numpy>=1.24", "scikit-build-core>=0.11"]
 
 [project.scripts]
-xbind = "xsigma_bind.cli:main"
-xsigma-bind = "xsigma_bind.cli:main"
+xbind = "xbind.cli:main"
 
 # Built-in backends and value kinds register through the same entry points as
 # third-party plugins (plan section 4.6), so the plugin interface is exercised by
 # every build.
-[project.entry-points."xsigma_bind.backends"]
-python = "xsigma_bind.backends.python:PythonBackend"
-capi = "xsigma_bind.backends.capi:CApiBackend"
-csharp = "xsigma_bind.backends.csharp:CSharpBackend"
-java = "xsigma_bind.backends.java:JavaBackend"
-excel = "xsigma_bind.backends.excel:ExcelBackend"
+[project.entry-points."xbind.backends"]
+python = "xbind.backends.python:PythonBackend"
+capi = "xbind.backends.capi:CApiBackend"
+csharp = "xbind.backends.csharp:CSharpBackend"
+java = "xbind.backends.java:JavaBackend"
+excel = "xbind.backends.excel:ExcelBackend"
 
-[project.entry-points."xsigma_bind.value_kinds"]
-ymd = "xsigma_bind.model.value_kinds:YMD"
-string = "xsigma_bind.model.value_kinds:STRING"
-real = "xsigma_bind.model.value_kinds:REAL"
+[project.entry-points."xbind.value_kinds"]
+ymd = "xbind.model.value_kinds:YMD"
+string = "xbind.model.value_kinds:STRING"
+real = "xbind.model.value_kinds:REAL"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-xsigma_bind = [
+xbind = [
     "py.typed",
     "cmake/*.cmake",
     "model/schema/*.json",

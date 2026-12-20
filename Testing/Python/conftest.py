@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from xsigma_bind.diagnostics import Diagnostic
-from xsigma_bind.model.api import Module, TypeIndex
+from xbind.diagnostics import Diagnostic
+from xbind.model.api import Module, TypeIndex
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "Testing" / "Python" / "fixtures"
@@ -24,10 +24,10 @@ GOLDEN = ROOT / "Testing" / "Python" / "golden"
 def pytest_runtest_makereport() -> Generator[
     None, pytest.TestReport, pytest.TestReport
 ]:
-    """With XSIGMA_BIND_NO_SKIP=1 (CI) a test that lacks a tool fails instead of skipping, so
+    """With XBIND_NO_SKIP=1 (CI) a test that lacks a tool fails instead of skipping, so
     that a broken runner cannot pass. Reasons that start with "not on" are by design."""
     report = yield
-    if report.skipped and os.environ.get("XSIGMA_BIND_NO_SKIP") == "1":
+    if report.skipped and os.environ.get("XBIND_NO_SKIP") == "1":
         reason = (
             report.longrepr[2]
             if isinstance(report.longrepr, tuple)
@@ -36,7 +36,7 @@ def pytest_runtest_makereport() -> Generator[
         if not reason.removeprefix("Skipped: ").startswith("not on"):
             report.outcome = "failed"
             report.longrepr = (
-                f"XSIGMA_BIND_NO_SKIP=1, but this test was skipped: {reason}"
+                f"XBIND_NO_SKIP=1, but this test was skipped: {reason}"
             )
     return report
 
@@ -45,7 +45,7 @@ def pytest_runtest_makereport() -> Generator[
 def libclang_problem() -> str:
     """Empty when libclang can parse C++20 standard headers on this machine."""
     try:
-        from xsigma_bind.frontend.parser import ParseOptions, parse
+        from xbind.frontend.parser import ParseOptions, parse
 
         parse(
             ParseOptions(
@@ -71,9 +71,9 @@ def parse_dir(
     languages: tuple[str, ...] = ("python",),
     extra_includes: tuple[Path, ...] = (),
 ) -> tuple[Module, TypeIndex, list[Diagnostic]]:
-    from xsigma_bind.frontend.parser import ParseOptions, parse
-    from xsigma_bind.model.resolve import resolve
-    from xsigma_bind.model.validate import validate
+    from xbind.frontend.parser import ParseOptions, parse
+    from xbind.model.resolve import resolve
+    from xbind.model.validate import validate
 
     result = parse(
         ParseOptions(

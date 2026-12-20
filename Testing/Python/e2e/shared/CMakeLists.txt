@@ -30,10 +30,10 @@ set_target_properties(demo PROPERTIES VERSION 1.2.3 SOVERSION 1)
 target_include_directories(demo PUBLIC "${DEMO_DIR}/include")
 target_link_libraries(demo PRIVATE demobase)
 
-find_package(XsigmaBind REQUIRED)
+find_package(XBind REQUIRED)
 set(LANGUAGES python capi CACHE STRING "")
 if(PART STREQUAL "demo")
-  xsigma_add_bindings(
+  xbind_add_bindings(
     demo
     PREFIX
     DEMO
@@ -55,7 +55,7 @@ else()
     second INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/../second/include"
   )
   target_link_libraries(second INTERFACE demo)
-  xsigma_add_bindings(
+  xbind_add_bindings(
     second
     PREFIX
     SECOND

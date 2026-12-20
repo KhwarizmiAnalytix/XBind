@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from conftest import FIXTURES, needs_libclang
 
-from xsigma_bind.diagnostics import Severity
-from xsigma_bind.frontend.parser import ParseOptions, parse
-from xsigma_bind.model.api import Class, Function, TypeIndex
-from xsigma_bind.model.resolve import resolve
-from xsigma_bind.model.validate import validate
+from xbind.backends import GenerateOptions
+from xbind.backends.python import PythonBackend
+from xbind.diagnostics import Severity
+from xbind.frontend.parser import ParseOptions, parse
+from xbind.model.api import Class, Function, TypeIndex
+from xbind.model.resolve import resolve
+from xbind.model.validate import validate
 
 pytestmark = needs_libclang
 _parsed: list[TypeIndex] = []
@@ -111,3 +113,17 @@ def test_library_exceptions() -> None:
 def test_skipped_members_say_why() -> None:
     skipped = {s.name: s.reason for s in cases().module.skipped}
     assert "requires" in skipped["cases::matrix_d::trace"]
+
+
+def test_plain_structs_take_their_fields_as_keywords() -> None:
+    index = cases()
+    files = {
+        f.path: f.content
+        for f in PythonBackend().generate(index.module, index, GenerateOptions())
+    }
+    init = files["python/xsb_cases/__init__.py"]
+    # Bag(items=[1], scale=2.0): a plain struct, as Excel's .MAKE.
+    assert '_keyword_init(Bag, ["items", "scale"])' in init
+    # Box's constructor already names its parameters; Catalog has no writable field.
+    assert "_keyword_init(Box," not in init
+    assert "_keyword_init(Catalog," not in init

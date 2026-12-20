@@ -9,8 +9,8 @@ import json
 
 from conftest import DEMO_INCLUDE, GOLDEN, needs_libclang
 
-from xsigma_bind.diagnostics import Severity
-from xsigma_bind.model import io
+from xbind.diagnostics import Severity
+from xbind.model import io
 
 pytestmark = needs_libclang
 
@@ -90,7 +90,7 @@ def test_api_json_matches_golden(demo) -> None:  # type: ignore[no-untyped-def]
     module, _, _ = demo
     text = io.dumps(module)
     golden = GOLDEN / "demo.api.json"
-    if not golden.exists() or __import__("os").environ.get("XSIGMA_BIND_UPDATE_GOLDEN"):
+    if not golden.exists() or __import__("os").environ.get("XBIND_UPDATE_GOLDEN"):
         golden.write_text(text, encoding="utf-8")
     assert json.loads(text) == json.loads(golden.read_text(encoding="utf-8"))
     assert str(DEMO_INCLUDE) not in text  # locations are relative

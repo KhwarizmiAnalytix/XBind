@@ -3,7 +3,7 @@
 
 """Compatibility import for consumers pointing at the legacy test directory."""
 
-from xsigma_bind.testing.mock_excel import (
+from xbind.testing.mock_excel import (
     ARRAY,
     BOOLEAN,
     ERROR,

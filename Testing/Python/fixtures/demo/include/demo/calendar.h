@@ -31,8 +31,9 @@ protected:
     std::string label_ = "exchange";
 };
 
+#define DEMO_CALENDAR_LABEL "Calendar-{label}-{time}"
 /// Multiple inheritance: two exposed interfaces plus an unexposed helper base.
-class DEMO_EXPOSE exchange_calendar : public holiday_source, public weekend_rule, public named_base
+class DEMO_EXPOSE DEMO_EXCEL_HANDLE(DEMO_CALENDAR_LABEL) exchange_calendar : public holiday_source, public weekend_rule, public named_base
 {
 public:
     exchange_calendar() = default;
@@ -41,6 +42,8 @@ public:
     bool is_weekend(const date& d) const override;
     bool is_business_day(const date& d) const { return !is_holiday(d) && !is_weekend(d); }
 };
+
+#undef DEMO_CALENDAR_LABEL
 
 /// Takes a base-class reference: any derived object (C++ or script) is accepted.
 DEMO_EXPOSE bool check_holiday(const holiday_source& source, const date& d);

@@ -9,8 +9,8 @@ import os
 
 from conftest import DEMO_EXTENSIONS, GOLDEN, needs_libclang
 
-from xsigma_bind.backends import GenerateOptions, OutputSpec
-from xsigma_bind.backends.python import PythonBackend
+from xbind.backends import GenerateOptions, OutputSpec
+from xbind.backends.python import PythonBackend
 
 pytestmark = needs_libclang
 
@@ -21,7 +21,7 @@ def test_generated_files_match_golden(demo) -> None:  # type: ignore[no-untyped-
         module, index, GenerateOptions(extensions_dir=DEMO_EXTENSIONS)
     )
     golden = GOLDEN / "python"
-    update = bool(os.environ.get("XSIGMA_BIND_UPDATE_GOLDEN")) or not golden.exists()
+    update = bool(os.environ.get("XBIND_UPDATE_GOLDEN")) or not golden.exists()
     for f in files:
         path = golden / f.path
         if update:
@@ -94,10 +94,15 @@ def test_package_behaviour_helpers(demo) -> None:  # type: ignore[no-untyped-def
     # Abstract classes refuse to be instantiated; the generated C++ lets the package ask.
     assert "_refuse_instances(Shape)" in init
     assert '"_xsb_is_trampoline"' in files["cpp/demo__shape_h.cpp"]
+    # Shape(key) returns Shape.from_string(key); the other abstract classes have no text.
+    assert '_made_from_text(Shape, ["key"])' in init
+    assert "_made_from_text(WeekendRule" not in init
     # Only the pickle helpers that a class uses are written.
     assert '_picklable_by_args(Point, ["x", "y"])' in init
     assert "_picklable_by_text" not in init and "_picklable_by_fields" not in init
+    # Point's own constructor already names x and y, so it gets no keyword helper.
+    assert "_keyword_init" not in init
     # No writable list property here, so no write-through list.
     assert "_LiveList" not in init
     # A date after 9999 is an OverflowError rather than a TypeError about the return type.
-    assert "PyExc_OverflowError" in files["cpp/xsigma_bind_casters.h"]
+    assert "PyExc_OverflowError" in files["cpp/xbind_casters.h"]

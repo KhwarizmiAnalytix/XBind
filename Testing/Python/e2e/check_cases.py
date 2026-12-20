@@ -16,6 +16,48 @@ import numpy as np
 import xsb_cases as c
 
 
+def check_text_factories() -> None:
+    class Filtered(c.RateSource, c.RateFilter):
+        def __init__(self) -> None:
+            c.RateSource.__init__(self)
+            c.RateFilter.__init__(self)
+
+        def rate(self) -> int:
+            return 7
+
+        def accepts(self, rate: int) -> bool:
+            return rate > 0
+
+    source = Filtered()
+    assert source.accepts(source.rate())
+    c.RateSource.save(source)
+    try:
+        assert c.RateSource("saved") is source
+        assert c.RateSource(key="saved") is source
+        assert c.RateSource.lookup(text="saved") is source
+        assert c.RateSource(text="saved") is source
+        assert c.RateSource(text="saved", index=0) is source
+        raises(ValueError, "missing", lambda: c.RateFilter(name="missing"))
+    finally:
+        c.RateSource.clear()
+
+
+def check_factory_and_field_keywords() -> None:
+    import pickle
+
+    writable = c.QuoteText(value=3)
+    writable.value = 4
+    assert writable.value == 4
+    for quote in (
+        c.QuoteText(text="6", scale=2),
+        c.QuoteText("6", scale=2),
+        c.QuoteText.parse("12"),
+        pickle.loads(pickle.dumps(c.QuoteText(text="12"))),
+    ):
+        assert quote.value == 12
+        raises(TypeError, "read-only", lambda q=quote: setattr(q, "value", 0))
+
+
 def check_selection() -> None:
     assert c.Interpolator().evaluate(4.0) == c.interpolate(4.0) == 9.0
     assert c.annotated_interpolate(4.0) == c.interpolate(4.0)
@@ -322,6 +364,17 @@ def check_package_state() -> None:
     raises(AttributeError, "", lambda: setattr(catalog, "ids", [1]))
     assert catalog.ids == [1, 2, 3] and sorted(catalog.ids) == [1, 2, 3]
     assert type(pickle.loads(pickle.dumps(catalog.ids))) is list
+
+    # A plain struct takes its writable fields as keywords, converted as by assignment.
+    made = c.Bag(items=[1, 2], scale=2)
+    assert made.items == [1, 2] and made.scale == 2.0 and isinstance(made.scale, float)
+    assert c.Bag().scale == 1.0 and c.Bag(scale=0.0).scale == 0.0
+    raises(
+        TypeError,
+        "has no field 'size'; its fields are items, scale",
+        lambda: c.Bag(size=1),
+    )
+    raises(TypeError, "", lambda: c.Bag(scale="wide"))
 
     # By fields, by constructor arguments, by text.
     bag.items = [7, 8]

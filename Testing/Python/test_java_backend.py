@@ -10,10 +10,10 @@ import os
 import pytest
 from conftest import DEMO_EXTENSIONS, GOLDEN, needs_libclang
 
-from xsigma_bind.backends import GenerateOptions, OutputSpec
-from xsigma_bind.backends.java import JavaBackend
-from xsigma_bind.diagnostics import BindError
-from xsigma_bind.model.api import Class, Function, Module, Param, TypeIndex, TypeRef
+from xbind.backends import GenerateOptions, OutputSpec
+from xbind.backends.java import JavaBackend
+from xbind.diagnostics import BindError
+from xbind.model.api import Class, Function, Module, Param, TypeIndex, TypeRef
 
 INT = TypeRef("builtin", "int")
 
@@ -29,7 +29,7 @@ def test_generated_files_match_golden(demo) -> None:  # type: ignore[no-untyped-
         if f.path.startswith("src/xsb_demo/")
     ]  # the runtime is copied as it is
     golden = GOLDEN / "java"
-    update = bool(os.environ.get("XSIGMA_BIND_UPDATE_GOLDEN"))
+    update = bool(os.environ.get("XBIND_UPDATE_GOLDEN"))
     for f in files:
         path = golden / f.path
         if update:

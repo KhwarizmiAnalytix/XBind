@@ -2,16 +2,16 @@
 
 A Python traceback ends where the script calls the library. To see what happened after that,
 run the script in the library's own interpreter, under a C++ debugger. Like `vtkpython`, it is
-Python as an ordinary program of the build: `datetimepython` for DateTime, `marketpython` for
-Market.
+Python as an ordinary program of the build: `examplecorepython` for ExampleCore, `exampletypespython` for
+ExampleTypes.
 
 ```bash
 cmake -S bindings -B build-debug -DCMAKE_BUILD_TYPE=Debug -DBINDINGS_LANGUAGES=python
-cmake --build build-debug --target datetimepython
+cmake --build build-debug --target examplecorepython
 
-build-debug/datetimepython script.py            # same arguments as python
-build-debug/datetimepython -m pytest Testing/Python
-build-debug/datetimepython -m pdb script.py     # the Python side only
+build-debug/examplecorepython script.py            # same arguments as python
+build-debug/examplecorepython -m pytest Testing/Python
+build-debug/examplecorepython -m pdb script.py     # the Python side only
 ```
 
 It uses the modules of that build tree, before any installed copy, and the installed packages of
@@ -22,7 +22,7 @@ the Python (or virtual environment) that CMake was configured with. `PYTHONPATH`
 The traceback only says `ValueError: … unregistered calendar 'TARGET'`. To stop at the throw:
 
 ```
-$ lldb -- build-debug/datetimepython script.py
+$ lldb -- build-debug/examplecorepython script.py
 (lldb) breakpoint set -E c++
 (lldb) run
 (lldb) bt                        # the C++ stack
@@ -33,7 +33,7 @@ $ lldb -- build-debug/datetimepython script.py
 
 | | lldb | gdb | Visual Studio |
 |---|---|---|---|
-| Start | `lldb -- datetimepython script.py` | `gdb --args datetimepython script.py` | startup project `datetimepython`, script in *Command Arguments* |
+| Start | `lldb -- examplecorepython script.py` | `gdb --args examplecorepython script.py` | startup project `examplecorepython`, script in *Command Arguments* |
 | Stop at a throw | `breakpoint set -E c++` | `catch throw` | *Exception Settings*: C++ Exceptions |
 | Stop at a line | `b calendar.cpp:120` | `b calendar.cpp:120` | click in the margin |
 | Python stack | `expr python_stack()` | `call python_stack()` | `python_stack()` in the *Immediate* window |
@@ -51,7 +51,7 @@ In VS Code, with the CodeLLDB extension, `.vscode/launch.json`:
     "name": "Python script (C++)",
     "type": "lldb",
     "request": "launch",
-    "program": "${workspaceFolder}/build-debug/datetimepython",
+    "program": "${workspaceFolder}/build-debug/examplecorepython",
     "args": ["${file}"],
     "cwd": "${workspaceFolder}"
   }]
@@ -67,12 +67,12 @@ debugger. For the C++ stack, run the same command in the debugger: it stops at t
 
 ## Several libraries
 
-Market's module contains its own copy of DateTime, so stepping from Market into DateTime's C++
-works. `import khwarizmi.datetime` is a separate module: the installed one, unless `PYTHONPATH`
+ExampleTypes's module contains its own copy of ExampleCore, so stepping from ExampleTypes into ExampleCore's C++
+works. `import example.core` is a separate module: the installed one, unless `PYTHONPATH`
 names a debug build of it:
 
 ```bash
-PYTHONPATH=../DateTime/build-debug/xsigma_bind/python build-debug/marketpython script.py
+PYTHONPATH=../ExampleCore/build-debug/xbind/python build-debug/exampletypespython script.py
 ```
 
 On Windows a Debug module cannot exchange objects with an installed Release one. Build the
@@ -81,8 +81,8 @@ libraries alike, or use `-DCMAKE_BUILD_TYPE=RelWithDebInfo`.
 ## In your own CMake project
 
 ```cmake
-xsigma_add_bindings(DateTime ...)
-xsigma_add_python_interpreter(datetimepython DateTime)   # one or more targets with bindings
+xbind_add_bindings(ExampleCore ...)
+xbind_add_python_interpreter(examplecorepython ExampleCore)   # one or more targets with bindings
 ```
 
 It needs a shared `libpython` (Debian and Ubuntu: `python3-dev`). Without one CMake warns and

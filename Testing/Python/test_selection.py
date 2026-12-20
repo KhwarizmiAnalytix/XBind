@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 from conftest import needs_libclang
 
-from xsigma_bind import project
-from xsigma_bind.cli import main
+from xbind import project
+from xbind.cli import main
 
 CONFIG = """[library]
 target = "Example"
@@ -101,3 +101,22 @@ def test_init_with_explicit_headers_and_no_export_macro(tmp_path: Path) -> None:
     config = project.load(cfg)
     assert config.package == "example" and config.prefix == "EXAMPLE"
     assert not project.init(tmp_path, {})
+
+
+@needs_libclang
+def test_excel_handle_from_toml(tmp_path: Path) -> None:
+    header, cfg = setup_project(tmp_path)
+    header.write_text(
+        '#include <string>\nnamespace demo { class calendar { public: '
+        'std::string to_string() const { return "LDN"; } }; }',
+        "utf-8",
+    )
+    template = "Calendar-{to_string}-{time}"
+    cfg.write_text(
+        CONFIG + '[expose]\nclasses = ["calendar"]\n[annotations]\n'
+        f'calendar = ["excel_handle={template}"]\n',
+        "utf-8",
+    )
+    dest = tmp_path / "api.json"
+    assert main(["parse", "--config", str(cfg), "--out", str(dest)]) == 0
+    assert json.loads(dest.read_text("utf-8"))["classes"][0]["excel_handle"] == template

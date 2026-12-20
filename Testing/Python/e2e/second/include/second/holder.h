@@ -17,8 +17,8 @@
 
 #include "demo/shape.h"
 
-// Language-binding annotations, read by XsigmaBind (docs/annotations.md there). They
-// expand to nothing unless XsigmaBind parses the headers (__XSIGMA_WRAP__).
+// Language-binding annotations, read by XBind (docs/annotations.md there). They
+// expand to nothing unless XBind parses the headers (__XSIGMA_WRAP__).
 #if defined(__XSIGMA_WRAP__) && defined(__clang__)
 #define SECOND_EXPOSE __attribute__((annotate("xsigma:expose")))
 #define SECOND_HIDE __attribute__((annotate("xsigma:hide")))

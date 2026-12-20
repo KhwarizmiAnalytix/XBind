@@ -9,5 +9,5 @@ param(
     [string[]]$Spreadsheets,
     [string]$Excel32 = 'C:\Program Files (x86)\Microsoft Office\Office12\EXCEL.EXE'
 )
-& (Join-Path $PSScriptRoot '../../src/xsigma_bind/testing/run_spreadsheets.ps1') @PSBoundParameters
+& (Join-Path $PSScriptRoot '../../src/xbind/testing/run_spreadsheets.ps1') @PSBoundParameters
 exit $LASTEXITCODE

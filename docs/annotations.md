@@ -1,69 +1,71 @@
 # Annotation reference
 
-For library authors: how to mark the C++ API that XsigmaBind exposes.
+For library authors: how to mark the C++ API that XBind exposes.
 
 ## Macro block
 
 Each library defines its own macro family in its export header. The prefix matches the
-library's `*_API` macros. XsigmaBind only reads the `xsigma:` strings, so libraries share
+library's `*_API` macros. XBind only reads the `xsigma:` strings, so libraries share
 no header.
 
 ```cpp
-// __XSIGMA_WRAP__ is defined only while XsigmaBind parses the headers (with libclang,
+// __XSIGMA_WRAP__ is defined only while XBind parses the headers (with libclang,
 // so __clang__ is set). The __clang__ check also lets a build compile the headers with
 // __XSIGMA_WRAP__ defined on any compiler, e.g. for an annotation build check.
 #if defined(__XSIGMA_WRAP__) && defined(__clang__)
-#define DATETIME_EXPOSE      __attribute__((annotate("xsigma:expose")))
-#define DATETIME_HIDE        __attribute__((annotate("xsigma:hide")))
-#define DATETIME_NAME(n)     __attribute__((annotate("xsigma:name=" n)))
-#define DATETIME_EXCEL(n)    __attribute__((annotate("xsigma:excel=" n)))
-#define DATETIME_ONLY(langs) __attribute__((annotate("xsigma:only=" langs)))  // "python,csharp"
-#define DATETIME_PROPERTY    __attribute__((annotate("xsigma:property")))
-#define DATETIME_THREADSAFE  __attribute__((annotate("xsigma:threadsafe")))
-#define DATETIME_VALUE(kind) __attribute__((annotate("xsigma:value=" #kind)))
-#define DATETIME_BUFFER(layout) __attribute__((annotate("xsigma:buffer=" #layout)))
-#define DATETIME_EXTENSIBLE  __attribute__((annotate("xsigma:extensible")))
-#define DATETIME_NULLABLE    __attribute__((annotate("xsigma:nullable")))
-#define DATETIME_KEPT        __attribute__((annotate("xsigma:kept")))
+#define EXAMPLECORE_EXPOSE      __attribute__((annotate("xsigma:expose")))
+#define EXAMPLECORE_HIDE        __attribute__((annotate("xsigma:hide")))
+#define EXAMPLECORE_NAME(n)     __attribute__((annotate("xsigma:name=" n)))
+#define EXAMPLECORE_EXCEL(n)    __attribute__((annotate("xsigma:excel=" n)))
+#define EXAMPLECORE_EXCEL_HANDLE(n) __attribute__((annotate("xsigma:excel_handle=" n)))
+#define EXAMPLECORE_ONLY(langs) __attribute__((annotate("xsigma:only=" langs)))  // "python,csharp"
+#define EXAMPLECORE_PROPERTY    __attribute__((annotate("xsigma:property")))
+#define EXAMPLECORE_THREADSAFE  __attribute__((annotate("xsigma:threadsafe")))
+#define EXAMPLECORE_VALUE(kind) __attribute__((annotate("xsigma:value=" #kind)))
+#define EXAMPLECORE_BUFFER(layout) __attribute__((annotate("xsigma:buffer=" #layout)))
+#define EXAMPLECORE_EXTENSIBLE  __attribute__((annotate("xsigma:extensible")))
+#define EXAMPLECORE_NULLABLE    __attribute__((annotate("xsigma:nullable")))
+#define EXAMPLECORE_KEPT        __attribute__((annotate("xsigma:kept")))
 #else
-#define DATETIME_EXPOSE
-#define DATETIME_HIDE
-#define DATETIME_NAME(n)
-#define DATETIME_EXCEL(n)
-#define DATETIME_ONLY(langs)
-#define DATETIME_PROPERTY
-#define DATETIME_THREADSAFE
-#define DATETIME_VALUE(kind)
-#define DATETIME_BUFFER(layout)
-#define DATETIME_EXTENSIBLE
-#define DATETIME_NULLABLE
-#define DATETIME_KEPT
+#define EXAMPLECORE_EXPOSE
+#define EXAMPLECORE_HIDE
+#define EXAMPLECORE_NAME(n)
+#define EXAMPLECORE_EXCEL(n)
+#define EXAMPLECORE_EXCEL_HANDLE(n)
+#define EXAMPLECORE_ONLY(langs)
+#define EXAMPLECORE_PROPERTY
+#define EXAMPLECORE_THREADSAFE
+#define EXAMPLECORE_VALUE(kind)
+#define EXAMPLECORE_BUFFER(layout)
+#define EXAMPLECORE_EXTENSIBLE
+#define EXAMPLECORE_NULLABLE
+#define EXAMPLECORE_KEPT
 #endif
 ```
 
 In normal builds the macros expand to nothing, so they cost nothing on MSVC, GCC or
 Clang. Keep the macro values unaligned if the library's clang-format style says so
-(DateTime's does).
+(ExampleCore's does).
 
 To catch misplaced macros in the normal build, compile one file that includes every
 annotated header with `__XSIGMA_WRAP__` defined and `-Werror=ignored-attributes`
-(DateTime: `Testing/Cxx/binding_annotations_check.cpp`). Clang rejects, for example,
-`DATETIME_EXPOSE class date` (the macro must come after `class`).
+(ExampleCore: `Testing/Cxx/binding_annotations_check.cpp`). Clang rejects, for example,
+`EXAMPLECORE_EXPOSE class date` (the macro must come after `class`).
 
-Standard attributes come first: write `DATETIME_NODISCARD DATETIME_HIDE static int f();`,
-not `DATETIME_HIDE DATETIME_NODISCARD …`. An unknown `xsigma:` tag (for example a typo such as `xsigma:exposee`) fails the
+Standard attributes come first: write `EXAMPLECORE_NODISCARD EXAMPLECORE_HIDE static int f();`,
+not `EXAMPLECORE_HIDE EXAMPLECORE_NODISCARD …`. An unknown `xsigma:` tag (for example a typo such as `xsigma:exposee`) fails the
 parse.
 
 ## Placement
 
 | Declaration | Where the macro goes |
 |---|---|
-| Class / struct | `class DATETIME_EXPOSE date { … };` (after any `*_VISIBILITY` macro) |
-| Enum | `enum class DATETIME_EXPOSE frequency_enum : int { … };` |
-| Member | `DATETIME_HIDE void helper();` (before the declaration) |
-| Free function | `DATETIME_EXPOSE double f(…);` (on the declaration in the header) |
-| Template instantiation | `using matrix_d DATETIME_EXPOSE = matrix<double>;` |
-| Parameter | `double price(DATETIME_NULLABLE std::shared_ptr<const curve> c);` (before its type) |
+| Class / struct | `class EXAMPLECORE_EXPOSE date { … };` (after any `*_VISIBILITY` macro) |
+| Enum | `enum class EXAMPLECORE_EXPOSE frequency_enum : int { … };` |
+| Member | `EXAMPLECORE_HIDE void helper();` (before the declaration) |
+| Free function | `EXAMPLECORE_EXPOSE double f(…);` (on the declaration in the header) |
+| Template instantiation | `using matrix_d EXAMPLECORE_EXPOSE = matrix<double>;` |
+| Parameter | `double price(EXAMPLECORE_NULLABLE std::shared_ptr<const curve> c);` (before its type) |
 
 ## Tags
 
@@ -72,6 +74,7 @@ parse.
 | `EXPOSE` | Bind this class, enum, free function or template alias. On a class, every public constructor, method, static method, operator, field and nested enum is bound. |
 | `HIDE` | Leave out one public member. Hidden virtual methods are still overridden by the forwarding class, but scripts can't call them. |
 | `NAME("x")` | Language-neutral exposed name; each language then applies its case rule. |
+| `EXCEL_HANDLE("Calendar-{to_string}-{time}")` | Sets the Excel object label for a handle class. See [Excel object names](#excel-object-names). |
 | `EXCEL("P.X")` | Excel function name. Needed on overloads that differ in more than extra parameters at the end, when Excel is a target language. |
 | `ONLY("python,…")` | Bind only for these languages: `python`, `capi`, `csharp`, `java`, `excel`. |
 | `PROPERTY` | A getter becomes a property; a matching `set_<name>(x)` makes it writable. |
@@ -107,7 +110,7 @@ Expose a class derived from `std::exception` to give it a class of its own in Py
 with the bases it has in C++:
 
 ```cpp
-class DATETIME_EXPOSE date_error : public std::runtime_error { using std::runtime_error::runtime_error; };
+class EXAMPLECORE_EXPOSE date_error : public std::runtime_error { using std::runtime_error::runtime_error; };
 ```
 
 Scripts catch it by name (`DateError`); it can only be thrown, not passed as an argument. Any
@@ -141,7 +144,7 @@ because date results omit the time of day.
 
 If the class also has `bool invalid() const`, an invalid value maps to `None`. Missing
 members fail the build and are listed. Plugins can add kinds through
-`xsigma_bind.value_kinds`.
+`xbind.value_kinds`.
 
 ## Rules the build enforces
 
@@ -188,7 +191,7 @@ header includes them.
 Expose an alias for each instantiation. Types named through the template's own aliases
 (`value_type`, `size_type`), non-type parameters, explicit specializations, and members inherited
 from a base template or brought in with `using` are all bound. A member with a `requires` clause is
-left out; `xsigma-bind parse -v` lists everything that is.
+left out; `xbind parse -v` lists everything that is.
 
 ## Naming
 
@@ -202,3 +205,48 @@ left out; `xsigma-bind parse -v` lists everything that is.
 - Static `register_x(key, …)` / `unregister_x(key)` pairs are treated as a registry:
   anything Python registers is unregistered at interpreter exit. Python keeps one entry per
   key, so unregistering a key (or registering it again) does not make the list grow.
+
+## Excel object names
+
+Use `excel_handle` to control the text a formula returns for an object.
+Use `excel` to rename the worksheet function itself. Each handle class can
+have its own template.
+
+For example, assume the exposed class `calendar` has a public method
+`std::string to_string() const` that returns `"LDN"`. In `xbind.toml`, add
+the template to the class under `[annotations]`. Keep any existing tags in
+the same list.
+
+```toml
+[annotations]
+calendar = ["excel_handle=Calendar[{to_string}].{time}"]
+```
+
+Choose one template per class. These examples assume local time 12:35:24
+and index 7. Brackets, dots, spaces and other literal text appear as written.
+
+| Template after `excel_handle=` | Excel cell |
+| --- | --- |
+| `Calendar[{to_string}].{time}` | `Calendar[LDN].12:35:24-7` |
+| `Calendar[{to_string}]` | `Calendar[LDN]-7` |
+| `Calendar-{to_string}-{time}` | `Calendar-LDN-12:35:24-7` |
+| `{to_string} / Calendar` | `LDN / Calendar-7` |
+| `Calendar` | `Calendar-7` |
+
+For a class already marked `extensible`, the shorter layout would be
+`calendar = ["extensible", "excel_handle=Calendar[{to_string}]"]`.
+If you use C++ annotations, the equivalent of the first template is
+`EXAMPLECORE_EXCEL_HANDLE("Calendar[{to_string}].{time}")` on the class.
+
+Regenerate the bindings, rebuild the Excel add-in and reload it in Excel.
+Reference the cell containing the full handle in dependent formulas.
+
+- Use the C++ name of a public, bound, zero-argument const method returning
+  `std::string` or `std::string_view`. It runs when Excel creates the handle.
+- `{time}` is the computer's local time in 24-hour format. Omit it or move it
+  anywhere. Use `{{` and `}}` for literal braces.
+- The add-in always appends a hyphen and a unique sequential index for the
+  current session, even when two objects have identical labels.
+- Without a template, handles keep the default `class:session-index` format.
+  Custom names omit the session token and can repeat after restarting Excel.
+  Recalculate saved workbooks before using these handles.

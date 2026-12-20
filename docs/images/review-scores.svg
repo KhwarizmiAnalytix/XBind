@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="376" viewBox="0 0 880 376" role="img" aria-labelledby="title description">
+  <title id="title">Engineering review scores out of ten</title>
+  <desc id="description">From a3ab6a0 to 546625a, ABI compatibility and native object lifetime gained 2.5 points each. The overall rating rose from 8 to 8.7.</desc>
+  <rect width="880" height="376" rx="14" fill="#f6f9fc"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#172f47">
+    <text x="24" y="34" font-size="21" font-weight="bold">Engineering review</text>
+    <g font-size="15" font-weight="bold">
+      <circle cx="628" cy="28" r="6" fill="white" stroke="#506887" stroke-width="3"/>
+      <text x="642" y="33" fill="#425978">a3ab6a0</text>
+      <circle cx="769" cy="28" r="7" fill="#007668"/>
+      <text x="783" y="33" fill="#00695c">546625a</text>
+    </g>
+    <path d="M24 50H856" stroke="#ccd9e5"/>
+    <rect x="12" y="314" width="856" height="50" rx="8" fill="#deefed"/>
+    <!-- The scale spans 0 to 10 at 36 pixels per point. -->
+    <g fill="#4a637c" font-size="14" text-anchor="middle">
+      <text x="254" y="74">0</text><text x="326" y="74">2</text>
+      <text x="398" y="74">4</text><text x="470" y="74">6</text>
+      <text x="542" y="74">8</text><text x="614" y="74">10</text>
+    </g>
+    <path stroke="#d3dfe9" d="M254 82V351 M326 82V351 M398 82V351 M470 82V351 M542 82V351 M614 82V351"/>
+    <g>
+      <text x="24" y="105">General architecture</text>
+      <text x="24" y="143">ABI compatibility</text>
+      <text x="24" y="181">Native object lifetime</text>
+      <text x="24" y="219">Packaging</text>
+      <text x="24" y="257">Code quality</text>
+      <text x="24" y="295">Production readiness</text>
+      <text x="24" y="345" font-weight="bold">Overall assessment</text>
+    </g>
+    <path stroke="#64acaa" stroke-width="5" d="M542 99H578 M452 137H542 M470 175H560 M506 213H560 M524 251H578 M488 289H542 M542 339H567.2"/>
+    <g stroke="#506887" stroke-width="3" fill="white">
+      <circle cx="542" cy="99" r="6"/><circle cx="452" cy="137" r="6"/>
+      <circle cx="470" cy="175" r="6"/><circle cx="506" cy="213" r="6"/>
+      <circle cx="524" cy="251" r="6"/><circle cx="488" cy="289" r="6"/>
+      <circle cx="542" cy="339" r="6"/>
+    </g>
+    <g fill="#007668">
+      <circle cx="578" cy="99" r="7"/><circle cx="542" cy="137" r="7"/>
+      <circle cx="560" cy="175" r="7"/><circle cx="560" cy="213" r="7"/>
+      <circle cx="578" cy="251" r="7"/><circle cx="542" cy="289" r="7"/>
+      <circle cx="567.2" cy="339" r="7"/>
+    </g>
+    <g fill="#425978" text-anchor="middle">
+      <text x="671" y="105">8</text><text x="671" y="143">5.5</text>
+      <text x="671" y="181">6</text><text x="671" y="219">7</text>
+      <text x="671" y="257">7.5</text><text x="671" y="295">6.5</text>
+      <text x="671" y="345" font-weight="bold">8</text>
+    </g>
+    <g fill="#00695c" font-weight="bold" text-anchor="middle">
+      <text x="813" y="105">9</text><text x="813" y="143">8</text>
+      <text x="813" y="181">8.5</text><text x="813" y="219">8.5</text>
+      <text x="813" y="257">9</text><text x="813" y="295">8</text>
+      <text x="813" y="345">8.7</text>
+    </g>
+  </g>
+</svg>

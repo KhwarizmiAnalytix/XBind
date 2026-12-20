@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="284" viewBox="0 0 880 284" role="img" aria-labelledby="title description">
+  <title id="title">Local Linux tests and continuous integration results</title>
+  <desc id="description">At a3ab6a0, 129 of 137 tests passed. At 546625a, 143 of 151 passed. Both runs had eight skips and zero failures. Ruff and mypy errors fell to zero. Five CI jobs passed.</desc>
+  <rect width="880" height="284" rx="14" fill="#f6f9fc"/>
+  <g font-family="Arial, Helvetica, sans-serif" font-size="17" fill="#172f47">
+    <text x="24" y="34" font-size="21" font-weight="bold">Local Linux tests</text>
+    <g font-size="15">
+      <rect x="653" y="21" width="14" height="14" rx="2" fill="#007668"/>
+      <text x="675" y="33">Passed</text>
+      <rect x="756" y="21" width="14" height="14" rx="2" fill="#e1a340"/>
+      <text x="778" y="33">Skipped</text>
+    </g>
+    <path d="M24 50H856 M24 155H856 M24 205H856" stroke="#ccd9e5"/>
+    <!-- Both stacked bars use three pixels per test. -->
+    <g fill="#425978" font-family="Menlo, Consolas, monospace" font-size="16">
+      <text x="24" y="86">a3ab6a0</text>
+      <text x="24" y="128">546625a</text>
+    </g>
+    <rect x="126" y="66" width="387" height="28" fill="#007668"/>
+    <rect x="513" y="66" width="24" height="28" fill="#e1a340"/>
+    <rect x="126" y="108" width="429" height="28" fill="#007668"/>
+    <rect x="555" y="108" width="24" height="28" fill="#e1a340"/>
+    <g text-anchor="middle" font-weight="bold" font-size="16">
+      <text x="319.5" y="86" fill="white">129</text><text x="525" y="86">8</text>
+      <text x="340.5" y="128" fill="white">143</text><text x="567" y="128">8</text>
+    </g>
+    <g text-anchor="end">
+      <text x="709" y="86">137 total</text><text x="851" y="86">0 failed</text>
+      <text x="709" y="128">151 total</text><text x="851" y="128">0 failed</text>
+    </g>
+    <text x="24" y="186">Ruff errors <tspan font-weight="bold">2 → 0</tspan></text>
+    <text x="302" y="186">mypy errors <tspan font-weight="bold">42 → 0</tspan></text>
+    <text x="592" y="186">GitHub CI <tspan font-weight="bold">Failed → Passed</tspan></text>
+    <text x="24" y="239" font-weight="bold" fill="#00695c">5 of 5 CI jobs passed</text>
+    <text x="24" y="261" font-size="15" fill="#425978">Commit 546625a</text>
+    <g fill="#deefed">
+      <rect x="253" y="223" width="110" height="40" rx="8"/>
+      <rect x="373" y="223" width="110" height="40" rx="8"/>
+      <rect x="493" y="223" width="110" height="40" rx="8"/>
+      <rect x="613" y="223" width="115" height="40" rx="8"/>
+      <rect x="738" y="223" width="118" height="40" rx="8"/>
+    </g>
+    <g fill="#00695c" font-weight="bold" font-size="16" text-anchor="middle">
+      <text x="308" y="249">Linux</text><text x="428" y="249">macOS</text>
+      <text x="548" y="249">Windows</text><text x="670" y="249">Excel x86</text>
+      <text x="797" y="249">Excel x64</text>
+    </g>
+  </g>
+</svg>

@@ -28,6 +28,10 @@ class DEMO_EXPOSE DEMO_EXTENSIBLE shape
 public:
     virtual ~shape() = default;
 
+    /// The shape registered as @p key (shape_registry), which may be one a script wrote.
+    /// @throws std::out_of_range when nothing is registered as @p key.
+    DEMO_ONLY("python") static ptr_const<shape> from_string(const std::string& key);
+
     /// Area of the shape.
     virtual double area() const = 0;
     /// Human-readable name.

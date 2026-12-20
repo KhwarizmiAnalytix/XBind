@@ -104,6 +104,11 @@ bool shape_registry::is_registered(const std::string& key)
     return state().items_.count(key) != 0;
 }
 
+ptr_const<shape> shape::from_string(const std::string& key)
+{
+    return shape_registry::from_string(key);
+}
+
 ptr_const<shape> shape_registry::from_string(const std::string& key)
 {
     const std::lock_guard<std::mutex> lock(state().mutex_);

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from conftest import needs_libclang, parse_invalid
 
-from xsigma_bind.diagnostics import Diagnostic, Severity
+from xbind.diagnostics import Diagnostic, Severity
 
 pytestmark = needs_libclang
 
@@ -79,6 +79,13 @@ def test_noexcept_virtual_methods_scripts_can_override() -> None:
     assert "inv/api.h:6: warning: inv::base::ready is noexcept" in warnings[1]
     assert "inv/api.h:13: warning: inv::rule::check is noexcept" in warnings[0]
     assert "remove noexcept, or declare the method final" in warnings[0]
+
+
+def test_excel_handle_placeholder() -> None:
+    errors = _errors(parse_invalid("excel_handle", ("excel",)))
+    assert len(errors) == 1
+    assert "api.h:4" in errors[0] and "{to_strinf}" in errors[0]
+    assert "public const method" in errors[0]
 
 
 def test_excel_overloads_need_names() -> None:

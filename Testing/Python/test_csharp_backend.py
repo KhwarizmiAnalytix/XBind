@@ -10,10 +10,10 @@ import os
 import pytest
 from conftest import DEMO_EXTENSIONS, GOLDEN, needs_libclang
 
-from xsigma_bind.backends import GenerateOptions, OutputSpec
-from xsigma_bind.backends.csharp import CSharpBackend
-from xsigma_bind.diagnostics import BindError
-from xsigma_bind.model.api import (
+from xbind.backends import GenerateOptions, OutputSpec
+from xbind.backends.csharp import CSharpBackend
+from xbind.diagnostics import BindError
+from xbind.model.api import (
     Class,
     Enum,
     EnumValue,
@@ -39,7 +39,7 @@ def test_generated_files_match_golden(demo) -> None:  # type: ignore[no-untyped-
         if f.path.startswith("src/XsbDemo/")
     ]  # the runtime is copied as it is
     golden = GOLDEN / "csharp"
-    update = bool(os.environ.get("XSIGMA_BIND_UPDATE_GOLDEN"))
+    update = bool(os.environ.get("XBIND_UPDATE_GOLDEN"))
     for f in files:
         path = golden / f.path
         if update:
@@ -184,7 +184,7 @@ def test_optionals_are_nullable() -> None:
     text = generate(thing("a", method("f", optional, returns=optional)))["A.cs"]
     assert "public int? F(int? p0)" in text
     assert (
-        "OptionalStruct(global::Xsigma.Bind.Codecs.Int)"
+        "OptionalStruct(global::XBind.Codecs.Int)"
         in generate(thing("a", method("f", optional)))["MLibrary.cs"]
     )
 
@@ -209,7 +209,7 @@ def test_class_names_may_repeat_a_system_name() -> None:
     # Everything from System is written with global::, so these cannot clash.
     text = generate(thing("object"))["Object.cs"]
     assert (
-        "public unsafe partial class Object : global::Xsigma.Bind.NativeObject" in text
+        "public unsafe partial class Object : global::XBind.NativeObject" in text
     )
 
 

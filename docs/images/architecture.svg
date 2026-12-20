@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="704" viewBox="0 0 960 704" role="img" aria-labelledby="title description">
+  <title id="title">How XBind builds bindings and how they call C++</title>
+  <desc id="description">At build time, XBind parses C++ headers with libclang using the target's compile settings. C++ annotations, xbind.toml or both select the API. XBind resolves and validates declarations, writes api.json and generates source code for the selected backends. At runtime, Python uses a pybind11 extension and Excel uses a native XLL. Java, C and C# call the generated C ABI shared library. All three native wrappers call the original C++ library.</desc>
+  <rect width="960" height="704" rx="14" fill="#fafbfd"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#12263c" text-anchor="middle">
+    <g font-size="21" font-weight="bold" text-anchor="start">
+      <text x="24" y="34">Build time</text>
+      <text x="24" y="425">Runtime</text>
+    </g>
+    <path d="M149 27H936 M132 418H936" stroke="#c3cfda" stroke-width="1.5"/>
+
+    <!-- Both the headers and the API selection reach the same parser. -->
+    <g stroke-width="2">
+      <rect x="24" y="52" width="438" height="74" rx="12" fill="#eef2f6" stroke="#64748b"/>
+      <rect x="498" y="52" width="438" height="74" rx="12" fill="#e6f4f1" stroke="#078779"/>
+      <rect x="128" y="156" width="436" height="74" rx="12" fill="#e5edfc" stroke="#3666ce"/>
+      <rect x="620" y="156" width="212" height="74" rx="12" fill="#e6f4f1" stroke="#078779"/>
+      <rect x="128" y="260" width="704" height="52" rx="12" fill="#e5edfc" stroke="#3666ce"/>
+    </g>
+    <g font-size="21" font-weight="bold">
+      <text x="243" y="82">C++ headers</text>
+      <text x="717" y="82">API selection</text>
+      <text x="346" y="186">XBind frontend</text>
+      <text x="726" y="186" font-family="Menlo, Consolas, monospace">api.json</text>
+    </g>
+    <g font-size="17">
+      <text x="243" y="108">Include paths, defines and compiler flags</text>
+      <text x="717" y="108">C++ annotations, xbind.toml or both</text>
+      <text x="346" y="212">Parse with libclang, resolve types and validate</text>
+      <text x="726" y="212">Shared API model</text>
+    </g>
+    <text x="480" y="293" font-weight="bold" font-size="19">XBind generates source code for the selected backends</text>
+    <g fill="none" stroke="#50657c" stroke-width="2.3" stroke-linejoin="round">
+      <path d="M243 127V149 M717 127V141H443V149 M565 193H612 M726 231V253"/>
+      <path d="M480 313V335 M110 335V327H850V335 M295 327V335 M665 327V335"/>
+    </g>
+    <g fill="#50657c">
+      <path d="M237 145h12l-6 10z M437 145h12l-6 10z M609 187v12l10 -6z M720 249h12l-6 10z"/>
+      <path d="M104 333h12l-6 10z M289 333h12l-6 10z M474 333h12l-6 10z M659 333h12l-6 10z M844 333h12l-6 10z"/>
+    </g>
+    <g fill="#eef2f6" stroke="#64748b" stroke-width="1.8">
+      <rect x="24" y="344" width="172" height="42" rx="9"/>
+      <rect x="209" y="344" width="172" height="42" rx="9"/>
+      <rect x="394" y="344" width="172" height="42" rx="9"/>
+      <rect x="579" y="344" width="172" height="42" rx="9"/>
+      <rect x="764" y="344" width="172" height="42" rx="9"/>
+    </g>
+    <g font-size="18" font-weight="bold">
+      <text x="110" y="372">Python</text>
+      <text x="295" y="372">Java</text>
+      <text x="480" y="372">C ABI</text>
+      <text x="665" y="372">C#</text>
+      <text x="850" y="372">Excel</text>
+    </g>
+
+    <!-- Arrows in this section follow function calls, not file dependencies. -->
+    <g font-size="19" font-weight="bold">
+      <text x="110" y="463">Python</text>
+      <text x="295" y="463">Java</text>
+      <text x="480" y="463">C</text>
+      <text x="665" y="463">C#</text>
+      <text x="850" y="463">Excel</text>
+    </g>
+    <g font-size="16" fill="#41566e">
+      <text x="110" y="486">Python package</text>
+      <text x="295" y="486">JAR</text>
+      <text x="480" y="486">C application</text>
+      <text x="665" y="486">.NET assembly</text>
+      <text x="850" y="486">Worksheet</text>
+    </g>
+    <g stroke-width="2">
+      <rect x="24" y="523" width="172" height="72" rx="11" fill="#e5edfc" stroke="#3666ce"/>
+      <rect x="209" y="523" width="542" height="72" rx="11" fill="#e6f4f1" stroke="#078779"/>
+      <rect x="764" y="523" width="172" height="72" rx="11" fill="#e5edfc" stroke="#3666ce"/>
+      <rect x="24" y="632" width="912" height="52" rx="11" fill="#eef2f6" stroke="#64748b"/>
+    </g>
+    <g fill="none" stroke="#50657c" stroke-width="2.3">
+      <path d="M110 494V515 M295 494V515 M480 494V515 M665 494V515 M850 494V515"/>
+      <path d="M110 596V624 M480 596V624 M850 596V624"/>
+    </g>
+    <g fill="#50657c">
+      <path d="M104 512h12l-6 10z M289 512h12l-6 10z M474 512h12l-6 10z M659 512h12l-6 10z M844 512h12l-6 10z"/>
+      <path d="M104 621h12l-6 10z M474 621h12l-6 10z M844 621h12l-6 10z"/>
+    </g>
+    <g font-size="19" font-weight="bold">
+      <text x="110" y="553">pybind11</text>
+      <text x="480" y="553">Generated C ABI</text>
+      <text x="850" y="553">Excel XLL</text>
+    </g>
+    <g font-size="17">
+      <text x="110" y="578">Native extension</text>
+      <text x="480" y="578">Native shared library</text>
+      <text x="850" y="578">Native add-in</text>
+    </g>
+    <text x="480" y="665" font-weight="bold" font-size="21">Your C++ library</text>
+  </g>
+</svg>

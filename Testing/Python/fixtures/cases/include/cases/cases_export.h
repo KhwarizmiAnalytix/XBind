@@ -2,7 +2,7 @@
 // export header; see docs/annotations.md).
 #pragma once
 
-#if defined(__XSIGMA_WRAP__)  // defined only while XsigmaBind parses the headers
+#if defined(__XSIGMA_WRAP__)  // defined only while XBind parses the headers
 #define CASES_EXPOSE      __attribute__((annotate("xsigma:expose")))
 #define CASES_HIDE        __attribute__((annotate("xsigma:hide")))
 #define CASES_NAME(n)     __attribute__((annotate("xsigma:name=" n)))

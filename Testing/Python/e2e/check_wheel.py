@@ -23,14 +23,14 @@ def main() -> None:
             subprocess.run(args, cwd=root, check=True, timeout=300)
 
         run("xbind", "info")
-        run("xsigma-bind", "--version")
+        run(sys.executable, "-I", "-m", "xbind", "--version")
         run(
             sys.executable,
             "-I",
             "-c",
-            "from pathlib import Path; import xsigma_bind.testing as t; "
+            "from pathlib import Path; import xbind.testing as t; "
             "assert (Path(t.__file__).parent/'run_spreadsheets.ps1').is_file(); "
-            "import xsigma_bind.testing.mock_excel",
+            "import xbind.testing.mock_excel",
         )
         run("xbind", "init", ".")
         run(

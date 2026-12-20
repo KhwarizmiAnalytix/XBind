@@ -23,7 +23,7 @@ copy of the library.
 
 [decisions/README.md](decisions/README.md) records this limit and says to build the library
 shared when modules must share state. That advice cannot be followed for a packaged library:
-[XsigmaBind.cmake:290](../src/xsigma_bind/cmake/XsigmaBind.cmake#L290) stops with an error when
+[XBind.cmake:290](../src/xbind/cmake/XBind.cmake#L290) stops with an error when
 `INSTALL` is used with a shared target, and the `init` template forces
 `BUILD_SHARED_LIBS OFF`.
 
@@ -35,16 +35,16 @@ A virtual method was added to `demo::shape`, and only the first module was rebui
 module then reported the area of the same circle as -1.0 instead of 12.57.
 
 [README.md](../README.md#L129) says that matching headers are checked. Java checks at load
-([Library.java:93](../src/xsigma_bind/backends/java/runtime/Library.java#L93)); Python does not
+([Library.java:93](../src/xbind/backends/java/runtime/Library.java#L93)); Python does not
 check at import. Also (Read): the digest is not computed when there is more than one include root
-([parser.py:159](../src/xsigma_bind/frontend/parser.py#L159)), and it covers neither defines, the
+([parser.py:159](../src/xbind/frontend/parser.py#L159)), and it covers neither defines, the
 compiler, the standard library nor the build type.
 
 **Fix:** compare a header digest and an ABI tag at import.
 
 ### D3. Python skips the type check that the other backends use (Run)
 
-`crossing_problem` ([lowering.py:67](../src/xsigma_bind/model/lowering.py#L67)) decides whether a
+`crossing_problem` ([lowering.py:67](../src/xbind/model/lowering.py#L67)) decides whether a
 type can cross the language boundary. The C ABI, Java and Excel use it; Python does not. W5 and
 B4 follow from this.
 
@@ -57,7 +57,7 @@ B4 follow from this.
 | M1 | `None` or `NULL` passed as a `shared_ptr` argument | Segfault in Python and in the C ABI. Java passes null down the same path (Read) | Refuse null unless the parameter is declared nullable | Run |
 | M2 | C++ passes a derived object by `const&` to a Python override | The object is sliced but is still typed as the derived class, so its fields read invalid memory | Lend polymorphic arguments, as the C ABI does | Run |
 | M3 | `THREADSAFE` class whose constructor runs a worker thread that calls Python | Deadlock: constructors and properties never release the GIL, although the tag is documented as covering every member | Release the GIL in both | Run |
-| M4 | Python subclass stored by a static setter that is not named `register_*` | The process aborts when the interpreter exits | Extend the registry check in [validate.py:84](../src/xsigma_bind/model/validate.py#L84) to setters and free functions | Run |
+| M4 | Python subclass stored by a static setter that is not named `register_*` | The process aborts when the interpreter exits | Extend the registry check in [validate.py:84](../src/xbind/model/validate.py#L84) to setters and free functions | Run |
 
 ## 3. Wrong results with no warning
 
@@ -76,17 +76,17 @@ B4 follow from this.
 Where to fix them:
 
 - **W1 to W3:** `using_names` records the name but not which member it brings in
-  ([parser.py:454](../src/xsigma_bind/frontend/parser.py#L454),
-  [resolve.py:67](../src/xsigma_bind/model/resolve.py#L67),
-  [validate.py:144](../src/xsigma_bind/model/validate.py#L144)).
+  ([parser.py:454](../src/xbind/frontend/parser.py#L454),
+  [resolve.py:67](../src/xbind/model/resolve.py#L67),
+  [validate.py:144](../src/xbind/model/validate.py#L144)).
 - **W4:** check names across the whole module, not per namespace
-  ([validate.py:204](../src/xsigma_bind/model/validate.py#L204)).
+  ([validate.py:204](../src/xbind/model/validate.py#L204)).
 - **W6:** treat a default that contains a call as opaque
-  ([python/\_\_init\_\_.py:219](../src/xsigma_bind/backends/python/__init__.py#L219)).
+  ([python/\_\_init\_\_.py:219](../src/xbind/backends/python/__init__.py#L219)).
 - **W7:** refuse changes through an object that came from C++ as `const`
-  ([python/\_\_init\_\_.py:370](../src/xsigma_bind/backends/python/__init__.py#L370)).
+  ([python/\_\_init\_\_.py:370](../src/xbind/backends/python/__init__.py#L370)).
 - **W8:** put a session token in the ids
-  ([xsigma_xll.cpp:184](../src/xsigma_bind/backends/excel/runtime/xsigma_xll.cpp#L184)).
+  ([xsigma_xll.cpp:184](../src/xbind/backends/excel/runtime/xsigma_xll.cpp#L184)).
 
 ## 4. Valid C++ that fails late or with a misleading error
 
@@ -96,7 +96,7 @@ Where to fix them:
 | B2 | Template using `value_type` or `size_type`, or with a non-type parameter | Parsing fails with a message that blames libclang. This will block matrix libraries | Run |
 | B3 | The same class name in two namespaces | The whole Python module fails at import | Run |
 | B4 | `std::span`, documented as supported | `TypeError` for arguments and results | Run |
-| B5 | `EXTENSIBLE` class whose virtual destructor comes from a base that is not exposed | Wrongly rejected ([validate.py:99](../src/xsigma_bind/model/validate.py#L99)) | Run |
+| B5 | `EXTENSIBLE` class whose virtual destructor comes from a base that is not exposed | Wrongly rejected ([validate.py:99](../src/xbind/model/validate.py#L99)) | Run |
 | B6 | `PROPERTY` on a virtual method of an `EXTENSIBLE` class | Overriding it with `@property` raises `TypeError` when C++ calls it | Run |
 
 ## 5. Windows and CI
@@ -106,7 +106,7 @@ Where to fix them:
 - **C2. The Excel add-in does not link on Windows** (`LNK1149`). The log points to the import
   library of `demo.xll` having the same path as the static `demo.lib`. Setting
   `ARCHIVE_OUTPUT_DIRECTORY` near
-  [XsigmaBind.cmake:388](../src/xsigma_bind/cmake/XsigmaBind.cmake#L388) should fix it; that has
+  [XBind.cmake:388](../src/xbind/cmake/XBind.cmake#L388) should fix it; that has
   not been tried. (CI)
 - **C3. The model depends on the platform.** Windows records `unsigned long long` where the test
   expects `std::size_t`. Golden tests fail there too, but their cause was not checked one by one.
@@ -164,7 +164,7 @@ every language by `tests/e2e/check_cases*.py` and `CheckCases.java`; the ones th
   demo in `tests/e2e`, and a small C ABI build called through `ctypes`.
 - **Tools:** Python 3.13.7, pybind11 3.1.0, Homebrew clang 23.1.7, CMake 4.1.2.
 - **Not tested:** real Excel, running Java for these cases, local Linux or Windows builds, and
-  the DateTime and Market packages themselves.
+  the ExampleCore and ExampleTypes packages themselves.
 
 ## Appendix: headers that reproduce the main findings
 

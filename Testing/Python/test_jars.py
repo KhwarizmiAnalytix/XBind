@@ -6,9 +6,9 @@ from zipfile import ZipFile
 
 import pytest
 
-from xsigma_bind.cli import main
-from xsigma_bind.diagnostics import BindError
-from xsigma_bind.project.jars import merge_jars
+from xbind.cli import main
+from xbind.diagnostics import BindError
+from xbind.project.jars import merge_jars
 
 
 def _build(root: Path, platform: str, bytecode: bytes = b"same") -> Path:

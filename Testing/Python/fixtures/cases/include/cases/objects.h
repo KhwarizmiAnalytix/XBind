@@ -15,6 +15,26 @@
 
 namespace cases
 {
+class CASES_EXPOSE CASES_ONLY("excel") frozen_rate
+{
+public:
+    static std::shared_ptr<const frozen_rate> from_string(const std::string& text)
+    {
+        return std::shared_ptr<const frozen_rate>(new frozen_rate(std::stod(text)));
+    }
+    double rate() const { return rate_; }
+    double edit() { return rate_; }
+
+private:
+    explicit frozen_rate(double rate) : rate_(rate) {}
+    double rate_;
+};
+
+CASES_EXPOSE CASES_ONLY("excel") inline double edit_rate(std::shared_ptr<frozen_rate> value)
+{
+    return value->edit();
+}
+
 class CASES_EXPOSE curve
 {
 public:

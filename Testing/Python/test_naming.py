@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from xsigma_bind.model import naming
+from xbind.model import naming
 
 
 def test_case_conversions() -> None:

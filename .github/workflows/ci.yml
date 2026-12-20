@@ -64,7 +64,7 @@ jobs:
       # (demopython) with a debugger attached, Java, C and Excel.
       - name: Tests
         env:
-          XSIGMA_BIND_NO_SKIP: "1"  # a missing tool is a failure, not a skipped test
+          XBIND_NO_SKIP: "1"  # a missing tool is a failure, not a skipped test
         run: python -m pytest -rs
 
   # Excel add-ins for both widths of Excel. The `test` job also checks what the 64-bit ones
@@ -97,7 +97,7 @@ jobs:
         run: >-
           cmake -S Testing/Python/e2e/excel_only -B build-excel -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=cl -DPython3_EXECUTABLE="$env:pythonLocation\python.exe"
-          -DXsigmaBind_DIR="$(xsigma-bind cmake-dir)"
+          -DXBind_DIR="$(xbind cmake-dir)"
       - name: Build
         run: cmake --build build-excel
       - name: Test

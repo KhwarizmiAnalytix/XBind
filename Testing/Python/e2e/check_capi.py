@@ -192,7 +192,13 @@ def check_objects() -> None:
         INVALID, "expected demo::point, got demo::circle", call, "point_norm__void", c
     )
     fails(INVALID, "object argument is NULL", call, "circle_radius__void", None)
+    call("shape_set_color__color_enum", c, 0)
     lib.demo_release(c)
+    for symbol in ("circle_new__string", "circle_from_string__string"):
+        frozen = obj(symbol, b"2.5")
+        assert call("circle_radius__void", frozen, out=ct.c_double) == 2.5
+        fails(INVALID, "read-only", call, "shape_set_color__color_enum", frozen, 0)
+        lib.demo_release(frozen)
     p, q = (
         obj("point_new__double_double", 3.0, 4.0),
         obj("point_new__double_double", 1.0, 1.0),

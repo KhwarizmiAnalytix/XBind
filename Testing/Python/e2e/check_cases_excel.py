@@ -46,6 +46,10 @@ def check_date_inputs() -> None:
 def check_objects() -> None:  # M1, W7, S2
     fails("c: a value is missing", "PRICE", None)
     assert call("PRICE_OR_ZERO", None) == 0
+    for rate in ("0.25", call("FROZEN_RATE.NEW", "0.25")):
+        assert call("FROZEN_RATE.RATE", rate) == 0.25
+        fails("read-only", "FROZEN_RATE.EDIT", rate)
+        fails("read-only", "EDIT_RATE", rate)
     official = call("OFFICIAL")
     assert call("CURVE.RATE", official) == 0.05 and call("CURVE.SPREAD", official) == 0
     assert call("CURVE.RATE", call("DESK.OWN", call("OFFICIAL_DESK"))) == 0.05

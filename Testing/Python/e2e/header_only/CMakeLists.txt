@@ -4,14 +4,14 @@
 # Bindings for an INTERFACE library, built by test_e2e.py with a multi-config
 # generator.
 cmake_minimum_required(VERSION 3.20)
-project(XsigmaBindHeaderOnly VERSION 0.1.0 LANGUAGES CXX)
+project(XBindHeaderOnly VERSION 0.1.0 LANGUAGES CXX)
 
 add_library(hdr INTERFACE)
 target_include_directories(hdr INTERFACE include dep)
 target_compile_features(hdr INTERFACE cxx_std_20)
 
-find_package(XsigmaBind REQUIRED)
-xsigma_add_bindings(
+find_package(XBind REQUIRED)
+xbind_add_bindings(
   hdr
   PREFIX
   HDR
@@ -20,4 +20,4 @@ xsigma_add_bindings(
   PACKAGE
   xsb_hdr
 )
-xsigma_add_python_interpreter(hdrpython hdr)
+xbind_add_python_interpreter(hdrpython hdr)

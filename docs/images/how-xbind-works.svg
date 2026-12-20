@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="536" viewBox="0 0 960 536" role="img" aria-labelledby="title description">
+  <title id="title">From a C++ function to five language bindings</title>
+  <desc id="description">XBind reads the selected C++ declaration with libclang, validates one api.json model and generates wrappers. CMake builds them against the C++ library. Calling interpolate with 4 gives 9 in Python, C, Java, C# and Excel.</desc>
+  <rect width="960" height="536" rx="14" fill="#f3f7fb"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#172f47">
+    <!-- Both inputs describe the same public function. -->
+    <g fill="#fff" stroke="#cad8e5">
+      <rect x="16" y="16" width="441" height="155" rx="10"/>
+      <rect x="473" y="16" width="471" height="155" rx="10"/>
+    </g>
+    <g font-size="19" font-weight="bold">
+      <text x="36" y="46">C++ library</text>
+      <text x="493" y="46">xbind.toml</text>
+    </g>
+    <g font-size="15" fill="#47617a" text-anchor="end">
+      <text x="437" y="45">Arithmetic</text>
+      <text x="924" y="45">API selection</text>
+    </g>
+    <path d="M36 58H437 M493 58H924" stroke="#dae5ed"/>
+    <g font-family="Menlo, Consolas, monospace" font-size="17">
+      <text x="36" y="82" fill="#47617a">// arithmetic.cpp</text>
+      <text x="36" y="106"><tspan fill="#6243a1">double</tspan> sample::<tspan fill="#00695c">interpolate</tspan>(double x) {</text>
+      <text x="56" y="130"><tspan fill="#6243a1">return</tspan> 2 * x + 1;</text>
+      <text x="36" y="154">}</text>
+      <text x="493" y="82" fill="#6243a1">[library]</text>
+      <text x="493" y="106">target = <tspan fill="#00695c">"Arithmetic"</tspan></text>
+      <text x="493" y="130" fill="#6243a1">[expose]</text>
+      <text x="493" y="154">functions = [<tspan fill="#00695c">"sample::interpolate"</tspan>]</text>
+    </g>
+    <g fill="none" stroke="#087e75" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M236 172V194 M229 187L236 194L243 187 M708 172V194 M701 187L708 194L715 187"/>
+      <path d="M480 286V308 M473 301L480 308L487 301"/>
+    </g>
+    <!-- XBind generates source files. The native build links the C++ target. -->
+    <rect x="16" y="199" width="928" height="86" rx="10" fill="#16334e"/>
+    <g fill="#fff" text-anchor="middle" font-size="19" font-weight="bold">
+      <text x="129" y="233">libclang</text>
+      <text x="362" y="233" font-family="Menlo, Consolas, monospace">api.json</text>
+      <text x="593" y="233">XBind</text>
+      <text x="826" y="233">CMake</text>
+    </g>
+    <g fill="#d5e6f4" text-anchor="middle" font-size="16">
+      <text x="129" y="260">Parse C++ headers</text>
+      <text x="362" y="260">Validated API model</text>
+      <text x="593" y="260">Generate wrappers</text>
+      <text x="826" y="260">Build and link to C++</text>
+    </g>
+    <path d="M228 242H260 M253 235L260 242L253 249 M460 242H492 M485 235L492 242L485 249 M692 242H724 M717 235L724 242L717 249" fill="none" stroke="#63d9ca" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- The five calls share the original implementation. -->
+    <rect x="16" y="313" width="928" height="207" rx="10" fill="#fff" stroke="#cad8e5"/>
+    <g font-weight="bold" font-size="16" fill="#47617a">
+      <text x="36" y="338">Language</text>
+      <text x="158" y="338">Build output</text>
+      <text x="384" y="338">Example call</text>
+      <text x="880" y="338" text-anchor="middle">Result</text>
+    </g>
+    <path d="M34 350H926 M34 383H926 M34 416H926 M34 449H926 M34 482H926" stroke="#e0e9f1"/>
+    <g font-weight="bold" font-size="17">
+      <text x="36" y="373">Python</text>
+      <text x="36" y="406">C</text>
+      <text x="36" y="439">Java</text>
+      <text x="36" y="472">C#</text>
+      <text x="36" y="505">Excel</text>
+    </g>
+    <g font-size="17">
+      <text x="158" y="373">Wheel (.whl)</text>
+      <text x="158" y="406">Header + shared library</text>
+      <text x="158" y="439">JAR</text>
+      <text x="158" y="472">.NET assembly</text>
+      <text x="158" y="505">Add-in (.xll)</text>
+    </g>
+    <g font-family="Menlo, Consolas, monospace" font-size="16">
+      <text x="384" y="373">arithmetic.interpolate(4.0)</text>
+      <text x="384" y="406">arithmetic_interpolate__double(4.0, &amp;y)</text>
+      <text x="384" y="439">Arithmetic.interpolate(4.0)</text>
+      <text x="384" y="472">Arithmetic.Arithmetic.Interpolate(4.0)</text>
+      <text x="384" y="505">=ARITHMETIC.INTERPOLATE(4)</text>
+    </g>
+    <g fill="#00695c" font-weight="bold" text-anchor="middle" font-size="17">
+      <text x="880" y="373">9.0</text>
+      <text x="880" y="406">y = 9.0</text>
+      <text x="880" y="439">9.0</text>
+      <text x="880" y="472">9</text>
+      <text x="880" y="505">9</text>
+    </g>
+  </g>
+</svg>

@@ -13,6 +13,48 @@
 
 namespace cases
 {
+/// The two text overloads deliberately use different keyword names.
+class CASES_EXPOSE CASES_ONLY("python") CASES_EXTENSIBLE rate_source
+{
+public:
+    virtual ~rate_source() = default;
+    virtual int rate() const = 0;
+
+    static void save(std::shared_ptr<const rate_source> source) { saved_ = std::move(source); }
+    static void clear() { saved_.reset(); }
+    static std::shared_ptr<const rate_source> from_string(const std::string& key)
+    {
+        return key == "saved" ? saved_ : nullptr;
+    }
+    CASES_NAME("lookup")
+    static std::shared_ptr<const rate_source> from_string(const std::string& text, int index = 0)
+    {
+        return text == "saved" && index == 0 ? saved_ : nullptr;
+    }
+
+protected:
+    rate_source() = default;
+
+private:
+    inline static std::shared_ptr<const rate_source> saved_;
+};
+
+/// A second independent abstract base with a text factory.
+class CASES_EXPOSE CASES_ONLY("python") CASES_EXTENSIBLE rate_filter
+{
+public:
+    virtual ~rate_filter() = default;
+    virtual bool accepts(int rate) const = 0;
+    CASES_NAME("lookup") CASES_THREADSAFE
+    static std::shared_ptr<const rate_filter> from_string(const std::string& name)
+    {
+        throw std::invalid_argument(name);
+    }
+
+protected:
+    rate_filter() = default;
+};
+
 /// A plain struct: default constructible with writable fields, so it is pickled by its fields,
 /// and its list property writes itself back.
 struct CASES_EXPOSE CASES_ONLY("python") bag
@@ -51,6 +93,20 @@ public:
 
 private:
     std::string text_;
+};
+
+/// Field keywords and a factory keyword share the same Python constructor.
+struct CASES_EXPOSE CASES_ONLY("python") quote_text
+{
+    int value_ = 0;
+
+    CASES_NAME("parse")
+    static std::shared_ptr<const quote_text> from_string(const std::string& text, int scale = 1)
+    {
+        return std::make_shared<const quote_text>(quote_text{std::stoi(text) * scale});
+    }
+
+    std::string to_string() const { return std::to_string(value_); }
 };
 
 /// A list that has a getter and a setter instead of a field.

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2025-2026 XSigma
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
-import io.xsigma.bind.NativeException;
+import io.xbind.NativeException;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;

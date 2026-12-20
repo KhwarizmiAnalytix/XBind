@@ -82,6 +82,13 @@ def check_text_for_an_object(circle: str, area: float) -> None:
 
 
 def check_objects() -> None:
+    calendar = call("DEMO.EXCHANGE_CALENDAR.NEW")
+    assert re.fullmatch(
+        r"Calendar-exchange-(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d-\d+", calendar
+    ), calendar
+    other = call("DEMO.EXCHANGE_CALENDAR.NEW")
+    assert calendar.rsplit("-", 1)[1] != other.rsplit("-", 1)[1]
+    assert call("DEMO.EXCHANGE_CALENDAR.LABEL", calendar) == "exchange"
     circle = call("DEMO.CIRCLE.NEW", 2.0, "green", cell=(1, 1))
     assert circle.startswith("circle:")
     assert call("DEMO.CIRCLE.RADIUS", circle) == 2.0

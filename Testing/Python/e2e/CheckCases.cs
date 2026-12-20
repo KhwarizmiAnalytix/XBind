@@ -4,7 +4,7 @@
 // The cases of check_cases.py, from C#.
 using System;
 using System.Collections.Generic;
-using Xsigma.Bind;
+using XBind;
 using XsbCases;
 
 public static class CheckCases

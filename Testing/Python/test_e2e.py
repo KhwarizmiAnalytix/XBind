@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 from conftest import ROOT, libclang_problem
 
-from xsigma_bind.project.jars import merge_jars
+from xbind.project.jars import merge_jars
 
 pytestmark = pytest.mark.e2e
 
@@ -113,7 +113,7 @@ def run_cmake(
         import pybind11  # noqa: F401
     except ImportError:
         pytest.skip("pybind11 is not installed")
-    cmake_dir = ROOT / "src" / "xsigma_bind" / "cmake"
+    cmake_dir = ROOT / "src" / "xbind" / "cmake"
     env = {**os.environ, "JAVA_HOME": str(java_home() or "")}
     proc = subprocess.run(
         [
@@ -125,7 +125,7 @@ def run_cmake(
             "-G",
             generator,
             f"-DCMAKE_MAKE_PROGRAM={ninja}",
-            f"-DXsigmaBind_DIR={cmake_dir}",
+            f"-DXBind_DIR={cmake_dir}",
             f"-DPython3_EXECUTABLE={sys.executable}",
             *options,
         ],
@@ -161,7 +161,7 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def _run(build: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "PYTHONPATH": str(build / "xsigma_bind" / "python")}
+    env = {**os.environ, "PYTHONPATH": str(build / "xbind" / "python")}
     return subprocess.run(
         [
             sys.executable,
@@ -220,6 +220,22 @@ def test_cases_in_python(built: Path) -> None:
     _check("check_cases.py", PYTHONPATH=str(built / "cases" / "python"))
 
 
+def test_text_bases_from_separate_packages(built: Path) -> None:
+    path = os.pathsep.join(str(built / x / "python") for x in ("xbind", "cases"))
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import xsb_cases, xsb_demo\n"
+                "class Both(xsb_demo.Shape, xsb_cases.RateFilter): pass"
+            ),
+        ],
+        env={**os.environ, "PYTHONPATH": path},
+        check=True,
+    )
+
+
 def test_cases_in_the_c_abi(built: Path) -> None:
     _check("check_cases_capi.py", _library(built / "cases" / "capi"))
 
@@ -241,7 +257,7 @@ def test_c_abi_behaves(built: Path) -> None:
         [
             sys.executable,
             str(ROOT / "Testing" / "Python" / "e2e" / "check_capi.py"),
-            _library(built / "xsigma_bind" / "capi"),
+            _library(built / "xbind" / "capi"),
             _library(built / "second" / "capi"),
         ],
         capture_output=True,
@@ -257,7 +273,7 @@ def test_excel_add_in_behaves(built: Path) -> None:
         [
             sys.executable,
             str(ROOT / "Testing" / "Python" / "e2e" / "check_excel.py"),
-            str(built / "xsigma_bind" / "excel" / "demo.xll"),
+            str(built / "xbind" / "excel" / "demo.xll"),
             str(built / "second" / "excel" / "second.xll"),
         ],
         capture_output=True,
@@ -313,7 +329,7 @@ def test_java_behaves(built: Path, tmp_path: Path, mode: tuple[str, ...]) -> Non
     _java(
         "CheckJava",
         [
-            built / "xsigma_bind" / "java" / "demo.jar",
+            built / "xbind" / "java" / "demo.jar",
             built / "second" / "java" / "second.jar",
         ],
         tmp_path,
@@ -338,19 +354,19 @@ def _csharp(
     assemblies = []
     for module in modules:
         # Beside each assembly: its C ABI library, and the libraries that it loads.
-        source = build / ("xsigma_bind" if module == "demo" else module) / "csharp"
+        source = build / ("xbind" if module == "demo" else module) / "csharp"
         shutil.copytree(source, folder, dirs_exist_ok=True)
         assemblies.append(f"-r:{folder / (module + '.dll')}")
     proc = subprocess.run(
         [
-            *cached("XSIGMA_BIND_CSC").split(";"),
+            *cached("XBIND_CSC").split(";"),
             "-nologo",
             "-noconfig",
             "-nostdlib",
             "-unsafe",
             "-nullable:enable",
             "-langversion:latest",
-            f"@{cached('XSIGMA_BIND_CSHARP_REFS')}",
+            f"@{cached('XBIND_CSHARP_REFS')}",
             *assemblies,
             "-target:exe",
             f"-out:{folder / (program + '.dll')}",
@@ -365,7 +381,7 @@ def _csharp(
         json.dumps(
             {
                 "runtimeOptions": {
-                    "tfm": cached("XSIGMA_BIND_CSHARP_TFM"),
+                    "tfm": cached("XBIND_CSHARP_TFM"),
                     "rollForward": "LatestMajor",
                     "framework": {"name": "Microsoft.NETCore.App", "version": "8.0.0"},
                 }
@@ -374,7 +390,7 @@ def _csharp(
         encoding="utf-8",
     )
     proc = subprocess.run(
-        [cached("XSIGMA_BIND_DOTNET"), str(folder / f"{program}.dll"), *args],
+        [cached("XBIND_DOTNET"), str(folder / f"{program}.dll"), *args],
         capture_output=True,
         text=True,
         timeout=120,
@@ -408,7 +424,7 @@ def test_python_module_uses_another_modules_classes(built: Path) -> None:
         "import xsb_demo as d, xsb_second as s; h = s.Holder(); h.keep(d.Circle(2.0)); "
         "assert type(h.kept()) is d.Circle and isinstance(s.UnitSquare(), d.Shape)"
     )
-    path = os.pathsep.join(str(built / x / "python") for x in ("xsigma_bind", "second"))
+    path = os.pathsep.join(str(built / x / "python") for x in ("xbind", "second"))
     proc = subprocess.run(
         [sys.executable, "-c", code],
         env={**os.environ, "PYTHONPATH": path},
@@ -437,12 +453,12 @@ def test_python_module_built_differently_is_refused(
     built: Path, key: str, value: object, why: str
 ) -> None:
     code = (
-        "import xsb_demo; build = xsb_demo._ext.__xsigma_bind__\n"
+        "import xsb_demo; build = xsb_demo._ext.__xbind__\n"
         f"if {key!r} == 'classes': build['classes'].update({value!r})\n"
         f"else: build[{key!r}] = {value!r}\n"
         "try: import xsb_second\nexcept ImportError as e: print(e)"
     )
-    path = os.pathsep.join(str(built / x / "python") for x in ("xsigma_bind", "second"))
+    path = os.pathsep.join(str(built / x / "python") for x in ("xbind", "second"))
     proc = subprocess.run(
         [sys.executable, "-c", code],
         env={**os.environ, "PYTHONPATH": path},
@@ -539,7 +555,7 @@ def test_interface_library_with_two_configurations(
     code = "import xsb_hdr; t = xsb_hdr.Thing(); print(t.answer(), t.debug())"
     env = {
         **os.environ,
-        "PYTHONPATH": str(header_only / "xsigma_bind" / "python" / config),
+        "PYTHONPATH": str(header_only / "xbind" / "python" / config),
     }
     proc = subprocess.run(
         [sys.executable, "-c", code],
@@ -628,3 +644,34 @@ def test_debugger_stops_where_the_library_throws(
     output = proc.stdout + proc.stderr
     assert "line 4 in call_library" in output, output
     assert f"hdr.h:{line}" in output, output
+
+
+def test_incremental_transitive_header(tmp_path: Path) -> None:
+    """Changing only an indirectly included alias must regenerate the constructor."""
+    source = shutil.copytree(
+        Path(__file__).parent / "e2e" / "incremental", tmp_path / "source"
+    )
+    header = source / "private headers" / "scalar.h"
+    header.parent.mkdir()
+    header.write_text("using scalar = double;\n", encoding="utf-8")
+    build = tmp_path / "build with spaces"
+    run_cmake(source, build, "Ninja")
+    model = build / "xbind" / "api.json"
+    before = model.read_bytes()
+    env = {**os.environ, "PYTHONPATH": str(model.parent / "python")}
+    call = [
+        sys.executable,
+        "-c",
+        "from amounts import Amount; print(Amount(3.7).get())",
+    ]
+    assert subprocess.check_output(call, env=env, text=True).strip() == "3.7"
+
+    header.write_text("using scalar = int;\n", encoding="utf-8")
+    cmake = _tool("cmake")
+    assert cmake
+    subprocess.run([cmake, "--build", str(build)], check=True)
+    assert model.read_bytes() != before
+    proc = subprocess.run(call, env=env, text=True, capture_output=True, check=False)
+    assert proc.returncode != 0 and "TypeError" in proc.stderr, (
+        proc.stdout + proc.stderr
+    )

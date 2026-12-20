@@ -13,11 +13,11 @@ from pathlib import Path
 import pytest
 from conftest import GOLDEN, needs_libclang
 
-from xsigma_bind.backends import GenerateOptions, OutputSpec
-from xsigma_bind.backends.capi import CApiBackend
-from xsigma_bind.backends.capi.plan import make_plan
-from xsigma_bind.diagnostics import BindError
-from xsigma_bind.model.api import Class, Function, Module, Param, TypeIndex, TypeRef
+from xbind.backends import GenerateOptions, OutputSpec
+from xbind.backends.capi import CApiBackend
+from xbind.backends.capi.plan import make_plan
+from xbind.diagnostics import BindError
+from xbind.model.api import Class, Function, Module, Param, TypeIndex, TypeRef
 
 pytestmark = needs_libclang
 
@@ -29,7 +29,7 @@ def test_generated_files_match_golden(demo) -> None:  # type: ignore[no-untyped-
         for f in CApiBackend().generate(module, index, GenerateOptions())
         if "xsigma_capi" not in f.path
     ]  # the runtime is copied as it is
-    update = bool(os.environ.get("XSIGMA_BIND_UPDATE_GOLDEN"))
+    update = bool(os.environ.get("XBIND_UPDATE_GOLDEN"))
     for f in files:
         path = GOLDEN / "capi" / f.path
         if update:
@@ -174,9 +174,8 @@ def test_a_class_made_from_text_has_a_constructor_that_reads_it() -> None:
         for f in CApiBackend().generate(module, TypeIndex(module), GenerateOptions())
         if f.path.endswith(".cpp")
     )
-    assert (
-        "wrap(std::const_pointer_cast<m::thing>(m::thing::from_string(v0)))" in source
-    )
+    assert source.count("wrap(m::thing::from_string(v0))") == 2
+    assert "const_pointer_cast" not in source
 
 
 def test_a_class_that_scripts_extend_keeps_its_own_constructors() -> None:
