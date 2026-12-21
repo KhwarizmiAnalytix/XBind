@@ -151,7 +151,7 @@ test expectations. The compiler uses the files in your build directory.
 
 | Target | Generated source | Built output |
 | --- | --- | --- |
-| `demo_python` | [`py/cpp/demo__shape_h.cpp`](../Testing/Python/golden/python/cpp/demo__shape_h.cpp) and [`py/cpp/module.cpp`](../Testing/Python/golden/python/cpp/module.cpp) | `python/xsb_demo/_demo*.so` or `_demo*.pyd`, with `__init__.py` |
+| `demo_python` | [`py/cpp/demo__shape_h.cpp`](../Testing/Python/golden/python/cpp/demo__shape_h.cpp) and [`py/cpp/module.cpp`](../Testing/Python/golden/python/cpp/module.cpp) | `python/xsb_demo/_demo*.so` or `_demo*.pyd`, with `__init__.py`, [`__init__.pyi`](../Testing/Python/golden/python/python/xsb_demo/__init__.pyi) and `py.typed` |
 | `demo_capi` | [`c/include/demo_capi.h`](../Testing/Python/golden/capi/include/demo_capi.h) and [`c/cpp/demo_capi.cpp`](../Testing/Python/golden/capi/cpp/demo_capi.cpp) | `capi/libdemo_capi.so`, `libdemo_capi.dylib` or `demo_capi.dll` |
 | `demo_java` | [`j/src/xsb_demo/Circle.java`](../Testing/Python/golden/java/src/xsb_demo/Circle.java) and [`Demo.java`](../Testing/Python/golden/java/src/xsb_demo/Demo.java) | `java/demo.jar` with the native library inside |
 | `demo_csharp` | [`cs/src/XsbDemo/Circle.cs`](../Testing/Python/golden/csharp/src/XsbDemo/Circle.cs) and [`Demo.cs`](../Testing/Python/golden/csharp/src/XsbDemo/Demo.cs) | `csharp/demo.dll` alongside the native library |

@@ -119,6 +119,14 @@ def form(t: TypeRef, index: TypeIndex) -> str:
     return "void" if t.category == "void" else "packed"
 
 
+def class_stem(module: Module, cls: Class) -> str:
+    """Part of the C names of a class's functions (``demo::circle`` -> ``circle``)."""
+    name = cls.qualname
+    if module.namespace and name.startswith(module.namespace + "::"):
+        name = name[len(module.namespace) + 2 :]
+    return naming.identifier(name if cls.exposed_name == cls.name else cls.exposed_name)
+
+
 class _Planner:
     def __init__(self, module: Module, index: TypeIndex) -> None:
         self.module = module
@@ -202,12 +210,7 @@ class _Planner:
             other.source, other.returns, other.result = source, returns, result
 
     def class_stem(self, cls: Class) -> str:
-        name = cls.qualname
-        if self.module.namespace and name.startswith(self.module.namespace + "::"):
-            name = name[len(self.module.namespace) + 2 :]
-        return naming.identifier(
-            name if cls.exposed_name == cls.name else cls.exposed_name
-        )
+        return class_stem(self.module, cls)
 
     def add_class(self, cls: Class) -> None:
         stem = self.class_stem(cls)

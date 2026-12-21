@@ -35,7 +35,7 @@ class GenerateOptions:
     def source(self, path: str, content: str) -> GeneratedFile:
         """Add the project's notice only to sources we generate from the model."""
         if self.license_header.strip():
-            marker = "#" if path.endswith(".py") else "//"
+            marker = "#" if path.endswith((".py", ".pyi")) else "//"
             lines = self.license_header.strip().splitlines()
             notice = "\n".join(f"{marker} {line}".rstrip() for line in lines)
             content = f"{notice}\n\n{content}"

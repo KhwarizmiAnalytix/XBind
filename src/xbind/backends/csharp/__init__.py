@@ -45,6 +45,14 @@ from xbind.model.docs import docstring
 from xbind.model.lowering import exception_mapping, selected
 from xbind.model.value_kinds import has_invalid
 from xbind.plugins import value_kinds
+from xbind.reference import (
+    Entry,
+    Member,
+    Reference,
+    RefParam,
+    cpp_name,
+    exception_table,
+)
 
 RUNTIME = Path(__file__).parent / "runtime"
 RT = "global::XBind"
@@ -771,7 +779,10 @@ class _CSharp:
         owner = next(p.module for p in self.plans.values() if fn in p.functions)
         return self.library_of(owner)
 
-    def constructors(self, cls: Class, handles: dict[str, str]) -> list[str]:
+    def constructor_groups(
+        self, cls: Class
+    ) -> list[tuple[CFunction | None, CFunction | None]]:
+        """(C++ constructor, constructor for a script's subclass) of each C# constructor."""
         groups: dict[tuple[str, ...], dict[str, CFunction]] = {}
         for fn in self.by_class.get(cls.qualname, []):
             if (
@@ -784,10 +795,12 @@ class _CSharp:
             ):
                 sig = tuple(self.ctype(p.type, True, False) for p in fn.params)
                 groups.setdefault(sig, {}).setdefault(fn.kind, fn)
+        return [(g.get("constructor"), g.get("script")) for g in groups.values()]
+
+    def constructors(self, cls: Class, handles: dict[str, str]) -> list[str]:
         out = []
         simple = self.simple(cls.qualname)
-        for group in groups.values():
-            made, script = group.get("constructor"), group.get("script")
+        for made, script in self.constructor_groups(cls):
             first = made or script
             assert first is not None and first.source is not None
             names = [self.param_name(p, i) for i, p in enumerate(first.params)]
@@ -984,8 +997,7 @@ class _CSharp:
             return ""
         return "Hash().GetHashCode()"
 
-    def exception_file(self, cls: Class) -> str:
-        simple = self.simple(cls.qualname)
+    def exception_base(self, cls: Class) -> str:
         base = next(
             (
                 self.name(a)
@@ -999,6 +1011,11 @@ class _CSharp:
         if not base:
             standard = exception_mapping(cls).csharp
             base = f"{RT if standard == 'NativeException' else SYS}.{standard}"
+        return base
+
+    def exception_file(self, cls: Class) -> str:
+        simple = self.simple(cls.qualname)
+        base = self.exception_base(cls)
         return (
             "\n".join(
                 [
@@ -1055,10 +1072,10 @@ class _CSharp:
             + "\n"
         )
 
-    def functions_file(self, name: str) -> str:
-        handles: dict[str, str] = {}
+    def free_methods(self, name: str) -> list[_Method]:
+        """The static methods of the free functions' class ``name``."""
         seen: set[tuple[str, ...]] = set()
-        body: list[str] = []
+        out: list[_Method] = []
         for fn in self.plans[self.module.name].functions:
             src = fn.source
             if (
@@ -1098,8 +1115,16 @@ class _CSharp:
                 )
                 continue
             seen.add(sig)
+            out.append(m)
+        return out
+
+    def functions_file(self, name: str) -> str:
+        handles: dict[str, str] = {}
+        body: list[str] = []
+        methods = self.free_methods(name)
+        for m in methods:
             body += ["", *self.method(m, handles, False)]
-        if not seen:
+        if not methods:
             return ""
         return (
             "\n".join(
@@ -1208,6 +1233,214 @@ class _CSharp:
         return out
 
 
+    # ------------------------------------------------------------- reference
+    def ref_type(self, t: TypeRef) -> str:
+        return _readable(self.ctype(t))
+
+    def ref_member(self, kind: str, m: _Method, abstract: bool) -> Member:
+        names = [self.param_name(p, i) for i, p in enumerate(m.params)]
+        params = [
+            RefParam(n, self.ref_type(p.type), m.doc.params.get(p.name, ""))
+            for p, n in zip(m.params, names, strict=True)
+        ]
+        returns = self.ref_type(m.returns)
+        cpp = cpp_name(m.fn.source) if m.fn and m.fn.source else ""
+        if m.fn and m.fn.member:
+            cpp = m.fn.member.name
+        head = f"{self.modifiers(m, abstract)} {self.declaration(m, names)};"
+        return Member(
+            kind,
+            m.name,
+            _readable(head),
+            m.doc,
+            params,
+            "" if returns == "void" else returns,
+            cpp,
+        )
+
+    def reference(self) -> Reference:
+        entries: list[Entry] = []
+        taken: set[str] = set()
+        sample: str | None = None
+        for cls in self.plans[self.module.name].classes:
+            if not selected(cls.only, "csharp"):
+                continue
+            simple = self.simple(cls.qualname)
+            taken.add(simple)
+            own, every = self.resolve(cls.qualname)
+            base = self.csharp_base(cls)
+            abstract = cls.extensible and (
+                cls.abstract or any(m.abstract for m in every.values())
+            )
+            members: list[Member] = []
+            for made, script in self.constructor_groups(cls):
+                first = made or script
+                assert first is not None and first.source is not None
+                names = [self.param_name(p, i) for i, p in enumerate(first.params)]
+                doc = replace(first.source.doc, returns="")
+                params = ", ".join(
+                    f"{self.ref_type(p.type)} {n}"
+                    for p, n in zip(first.params, names, strict=True)
+                )
+                if made and not abstract and not names and sample is None:
+                    sample = simple
+                members.append(
+                    Member(
+                        "constructor",
+                        simple,
+                        f"{'public' if made else 'protected'} {simple}({params});",
+                        doc,
+                        [
+                            RefParam(
+                                n, self.ref_type(p.type), doc.params.get(p.name, "")
+                            )
+                            for p, n in zip(first.params, names, strict=True)
+                        ],
+                        cpp=first.source.name,
+                        notes=[] if made else ["For a subclass written in C#."],
+                    )
+                )
+            for m in sorted(own, key=lambda m: not m.static):
+                kind = (
+                    "override"
+                    if m.protected or m.abstract
+                    else "static"
+                    if m.static
+                    else "operator"
+                    if m.fn is not None and m.fn.kind == "operator"
+                    else "method"
+                )
+                member = self.ref_member(kind, m, m.abstract)
+                if (
+                    m.fn is not None
+                    and m.fn.kind == "operator"
+                    and m.name == "EqualTo"
+                    and self.record(m.params[0].type) == cls.qualname
+                ):
+                    member.notes.append(
+                        "`Equals` calls it, and `GetHashCode` the C++ `hash()`."
+                        if self.hashed(every)
+                        else "`Equals` calls it. Without a C++ `hash()`, every object "
+                        "has the same `GetHashCode`, so large hash tables are slow."
+                    )
+                members.append(member)
+            chain = {base, *self.index.classes[base].ancestors} if base else set()
+            for other in cls.ancestors:
+                if other not in chain and other in self.index.classes:
+                    name = _readable(self.name(other))
+                    members.append(
+                        Member(
+                            "view",
+                            f"As{self.simple(other)}",
+                            f"public {name} As{self.simple(other)}();",
+                            Doc(brief=f"This object as its C++ base `{other}`."),
+                            returns=name,
+                        )
+                    )
+            extends = _readable(self.name(base) if base else f"{RT}.NativeObject")
+            notes = [
+                "Derive from it: C++ calls the methods that the C# class overrides."
+                if cls.extensible
+                else "C++ does not call methods overridden in C#: the class is not "
+                "EXTENSIBLE.",
+                f"`partial`: `bindings/extensions/csharp/{simple}.cs` may add members.",
+            ]
+            entries.append(
+                Entry(
+                    "class",
+                    simple,
+                    cls.qualname,
+                    f"public {'abstract ' if abstract else ''}partial class {simple} : {extends}",
+                    cls.doc,
+                    members,
+                    notes,
+                    cls.location,
+                )
+            )
+        for cls in self.exceptions:
+            simple = self.simple(cls.qualname)
+            taken.add(simple)
+            entries.append(
+                Entry(
+                    "exception",
+                    simple,
+                    cls.qualname,
+                    f"public class {simple} : {_readable(self.exception_base(cls))}",
+                    cls.doc,
+                    location=cls.location,
+                )
+            )
+        for enum in self.module.enums:
+            if not selected(enum.only, "csharp"):
+                continue
+            simple = self.simple(enum.qualname)
+            taken.add(simple)
+            values = [
+                Member("value", name, f"{simple}.{name} = {v.value}", Doc(brief=v.doc))
+                for v, name in zip(enum.values, self.enumerators(enum), strict=True)
+            ]
+            entries.append(
+                Entry(
+                    "enum",
+                    simple,
+                    enum.qualname,
+                    f"public enum {simple} : int",
+                    enum.doc,
+                    values,
+                    location=enum.location,
+                )
+            )
+        holder = naming.pascal(naming.identifier(self.module.name))
+        if holder in taken:
+            holder += "Functions"
+        free = [
+            replace(self.ref_member("function", m, False), name=f"{holder}.{m.name}")
+            for m in self.free_methods(holder)
+        ]
+        if free:
+            entries.append(Entry("functions", holder, "", members=free))
+        if self.sink.errors:
+            raise BindError(self.sink.errors)
+        namespace = self.namespace(self.module)
+        example = [f"using {namespace};", ""]
+        if sample is not None:
+            example += [
+                f"using var value = new {sample}();",
+                "// ... use the object ...",
+            ]
+        elif entries:
+            example.append(
+                f"System.Console.WriteLine(typeof({entries[0].name}).FullName);"
+            )
+        return Reference(
+            "csharp",
+            "C#",
+            "csharp",
+            usage=[
+                f"The classes are in the namespace `{namespace}`, the runtime in `XBind`. "
+                ".NET 8 or later is needed. The native library is found through "
+                "`XBIND_LIBRARY_PATH`, then beside the assembly (or in "
+                "`runtimes/<rid>/native`), then in the application's folder.",
+                "Every object holds a C++ object. `Dispose()`, or a `using` declaration, "
+                "releases it at once; otherwise the finalizer does. Changing an object "
+                "that C++ returned as `const` throws `ArgumentException`.",
+                exception_table(
+                    ".NET",
+                    lambda m: f"XBind.{m.csharp}"
+                    if m.csharp == "NativeException"
+                    else m.csharp,
+                ),
+            ],
+            example="\n".join(example),
+            entries=entries,
+        )
+
+
+def _readable(text: str) -> str:
+    """C# as a reader writes it: without the ``global::`` that generated code needs."""
+    return text.replace("global::", "")
+
+
 class CSharpBackend:
     name: ClassVar[str] = "csharp"
     schema_versions: ClassVar[tuple[int, ...]] = (1,)
@@ -1230,3 +1463,8 @@ class CSharpBackend:
             GeneratedFile("sources.txt", sources),
             GeneratedFile("stamp.txt", digest + "\n"),
         ]
+
+    def reference(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> Reference:
+        return _CSharp(module, index, options).reference()

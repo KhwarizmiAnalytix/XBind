@@ -52,6 +52,11 @@ def main() -> None:
             "import sys; sys.path.insert(0, 'installed'); import arithmetic; "
             "assert arithmetic.interpolate(4.0) == 9.0",
         )
+        # Type checkers read the package's stub (PEP 561).
+        package = root / "installed" / "arithmetic"
+        stub = (package / "__init__.pyi").read_text(encoding="utf-8")
+        assert "def interpolate(" in stub, stub
+        assert (package / "py.typed").is_file()
         assert header.read_bytes() == original
 
 

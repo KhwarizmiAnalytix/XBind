@@ -186,7 +186,7 @@ source into the build tree.
 
 | Language | Generated implementation | Built artifact |
 | --- | --- | --- |
-| Python | pybind11 C++ sources and `__init__.py` | `_examplelibrary*.so` or `.pyd` |
+| Python | pybind11 C++ sources, `__init__.py`, `__init__.pyi` and `py.typed` | Python package with `_examplelibrary*.so` or `.pyd` |
 | C | C declarations and guarded C++ implementation | `examplelibrary_capi` shared library |
 | Java | Java classes plus native C ABI calls | JAR plus platform native library |
 | C# | C# classes plus C ABI function pointers | Assembly plus platform native library |
@@ -199,6 +199,10 @@ Each backend has a dedicated pipeline document:
 - [Java](java-binding-pipeline.md)
 - [C#](csharp-binding-pipeline.md)
 - [Excel](excel-binding-pipeline.md)
+
+To generate a [Markdown API reference](documentation-generation-potential.md)
+from the same model, run `python -m xbind docs --model build/xbind/api.json --out build/docs`.
+This is a separate step from compiling the bindings.
 
 ## 6. Incremental rebuild behavior
 

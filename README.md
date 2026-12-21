@@ -10,7 +10,7 @@ Choose what to expose in `xbind.toml` without editing the headers, or use
 [C++ annotations](docs/annotations.md).
 
 [Quick start](#quick-start) · [Integrate your library](#integrate-your-library) ·
-[Language guide](docs/languages.md) · [Release checks](#release-checks) ·
+[Language guide](docs/languages.md) · [Release checks](#release-checks) · [API reference](#api-reference) ·
 [Documentation](#documentation)
 
 ## How XBind works
@@ -164,16 +164,28 @@ Rebuild dependent bindings with matching headers, compilers and flags.
 Runtime checks can miss private layout changes in separately compiled libraries.
 Test the packaged artifacts in a consumer project before publishing.
 
+## API reference
+
+`xbind docs` reads the build's `api.json` and writes one Markdown page per
+language. Open `index.md` to look up a type or free function by its qualified
+C++ name. Follow the links to see signatures, parameter descriptions and
+examples. To document only the bindings you ship, select them with `--languages`.
+
+```bash
+xbind docs --model build/xbind/api.json --out build/docs
+xbind docs --model build/xbind/api.json --languages python,java --out build/docs-python-java
+```
+
 ## Documentation
 
 - [Binding walkthrough](docs/binding-walkthrough.md) follows a C++ declaration through all five generators.
 - [Shared binding pipeline](docs/binding-pipeline-overview.md) covers parsing, `api.json`, dependencies and incremental generation.
-- [Python binding pipeline](docs/python-binding-pipeline.md) covers pybind11, native modules, packaging and `.pyi` status.
+- [Python binding pipeline](docs/python-binding-pipeline.md) covers pybind11, native modules, packaging and `.pyi` stubs.
 - [C binding pipeline](docs/c-binding-pipeline.md) covers the C ABI and native shared library.
 - [Java binding pipeline](docs/java-binding-pipeline.md) covers generated classes and native C ABI calls.
 - [C# binding pipeline](docs/csharp-binding-pipeline.md) covers generated assemblies and function pointers.
 - [Excel binding pipeline](docs/excel-binding-pipeline.md) covers native XLL functions and handles.
-- [Documentation generation potential](docs/documentation-generation-potential.md) describes existing generated docs and opportunities for API references and stubs.
+- [Documentation generation](docs/documentation-generation-potential.md) covers the Markdown reference, language-specific comments and Python type stubs.
 - [Integration guide](docs/integration.md) covers overloads, dependencies, packaging and upgrades.
 - [Language guide](docs/languages.md) maps C++ types, exceptions and object lifetimes.
 - [Annotation reference](docs/annotations.md) covers macros, matrix buffers and Excel object names.

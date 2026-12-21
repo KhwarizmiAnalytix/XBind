@@ -292,6 +292,7 @@ handwritten extensions and observable behaviour.
 | Extension | Where |
 |---|---|
 | Methods added to a generated Python class | `bindings/extensions/python/<class>.py` defining `extend(cls)` |
+| Their types, for type checkers | `bindings/extensions/python/<class>.pyi`: declarations put into the class in `__init__.pyi` |
 | Methods added to a generated Java class | `bindings/extensions/java/<Class>Extension.java`, an interface with default methods that the class then implements |
 | C++ code added to a generated Python class | `bindings/extensions/python/<class>.cpp` defining `void xsigma_extend_<class>(pybind11::module_&, pybind11::handle)` |
 | Template overrides (discouraged, warns) | `bindings/templates/python/<template>.j2` |

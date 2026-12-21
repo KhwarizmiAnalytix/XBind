@@ -13,6 +13,7 @@ Output layout (relative to the output directory)::
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar
 
@@ -24,12 +25,14 @@ from xbind.backends.capi.plan import (
     CFunction,
     CParam,
     Plan,
+    class_stem,
     make_plan,
 )
 from xbind.model import naming
-from xbind.model.api import Class, Function, Module, TypeIndex, TypeRef
+from xbind.model.api import Class, Doc, Function, Module, TypeIndex, TypeRef
 from xbind.model.lowering import arities, implementation_scope, selected
 from xbind.model.value_kinds import WIRES, has_invalid
+from xbind.reference import Entry, Member, Reference, RefParam, cpp_name
 
 RUNTIME = Path(__file__).parent / "runtime"
 _RT = "xsigma_capi"
@@ -618,3 +621,228 @@ class CApiBackend:
             GeneratedFile("cpp/xsigma_capi_runtime.h", fixed("xsigma_capi_runtime.h")),
             options.source(f"cpp/{plan.prefix}_capi.cpp", writer.source()),
         ]
+
+    def reference(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> Reference:
+        return _reference(make_plan(module, index), index)
+
+
+_C_KINDS = {
+    "constructor": "constructor",
+    "script": "constructor",
+    "static": "static",
+    "function": "function",
+}
+
+
+def _what(form: str, t: TypeRef) -> str:
+    """The C++ type behind a C argument that does not say it itself."""
+    if form == "date":
+        return f"`{t.base_cpp}` as yyyymmdd."
+    if form == "enum":
+        return f"`{t.base_cpp}` value."
+    if form in ("object", "callback"):
+        return f"`{t.base_cpp}`."
+    if form == "packed":
+        return f"`{t.base_cpp}`, packed as `xsigma_capi.h` describes."
+    return ""
+
+
+def _reference(plan: Plan, index: TypeIndex) -> Reference:
+    """The C functions, as a C caller declares and calls them."""
+    writer = _Writer(plan, index)
+    p = plan.prefix
+    by_owner: dict[str, list[CFunction]] = {}
+    for fn in plan.functions:
+        by_owner.setdefault(fn.cls.qualname if fn.cls else "", []).append(fn)
+
+    def member(fn: CFunction) -> Member:
+        if fn.kind == "base":
+            doc = Doc(
+                brief="The C++ implementation, even when a callback overrides it."
+            )
+        elif fn.source is not None:
+            doc = fn.source.doc
+        else:
+            doc = fn.member.doc if fn.member else Doc()
+        params = []
+        if fn.kind == "script":
+            params += [
+                RefParam(
+                    "callback",
+                    "const xsigma_callback*",
+                    "Runs the methods that the caller overrides.",
+                ),
+                RefParam(
+                    "overridden",
+                    "uint64_t",
+                    "Bit n set: the callback implements method number n.",
+                ),
+            ]
+        if fn.kind in ("method", "base", "operator", "get", "set") and not (
+            writer.is_static(fn)
+        ):
+            params.append(RefParam("self", "const xsigma_object*", "The object."))
+        for i, cp in enumerate(fn.params):
+            text = " ".join(
+                x for x in (_what(cp.form, cp.type), doc.params.get(cp.name, "")) if x
+            )
+            if cp.nullable:
+                text += " May be NULL."
+            if cp.form == "packed":
+                params += [
+                    RefParam(writer.arg(cp, i), "const uint8_t*", text),
+                    RefParam(f"{writer.arg(cp, i)}_size", "int64_t", "Size in bytes."),
+                ]
+            elif cp.form == "callback":
+                params.append(
+                    RefParam(writer.arg(cp, i), "const xsigma_callback*", text)
+                )
+            else:
+                params.append(RefParam(writer.arg(cp, i), DIRECT[cp.form][0], text))
+        if fn.result == "packed":
+            params += [
+                RefParam(
+                    "result",
+                    "uint8_t**",
+                    f"{doc.returns} `{fn.returns.base_cpp}`, packed; free it with "
+                    f"`{p}_free`.".strip(),
+                ),
+                RefParam("result_size", "int64_t*", "Size in bytes."),
+            ]
+        elif fn.result != "void":
+            out = _what(fn.result, fn.returns)
+            if fn.result == "object":
+                out += f" Release it with `{p}_release`."
+            elif fn.result == "string":
+                out += f" Free it with `{p}_free`."
+            out = f"{doc.returns} {out}" if doc.returns else out
+            params.append(RefParam("result", f"{DIRECT[fn.result][1]}*", out.strip()))
+        notes = []
+        if fn.kind == "script":
+            notes.append(
+                "Makes an object whose overridable methods the callback implements."
+            )
+        return Member(
+            _C_KINDS.get(fn.kind, "method"),
+            fn.name,
+            writer.signature(fn) + ";",
+            replace(doc, params={}, returns=""),
+            params,
+            "",
+            (cpp_name(fn.source) if fn.source else fn.member.name if fn.member else ""),
+            notes,
+        )
+
+    entries = []
+    for cls in plan.classes:
+        fns = by_owner.get(cls.qualname, [])
+        if not fns:
+            continue
+        notes = []
+        methods = plan.overridable.get(cls.qualname, [])
+        if methods:
+            notes.append(
+                "Callback method numbers: "
+                + "; ".join(
+                    f"{i}: `{m.name}`" + (" (required)" if m.pure else "")
+                    for i, (m, _) in enumerate(methods)
+                )
+                + "."
+            )
+        entries.append(
+            Entry(
+                "exception" if cls.kind == "exception" else "class",
+                f"{p}_{class_stem(plan.module, cls)}_*",
+                cls.qualname,
+                doc=cls.doc,
+                members=[member(fn) for fn in fns],
+                notes=notes,
+                location=cls.location,
+            )
+        )
+    for enum in plan.module.enums:
+        if selected(enum.only, "capi"):
+            entries.append(
+                Entry(
+                    "enum",
+                    enum.exposed_name,
+                    enum.qualname,
+                    "int32_t",
+                    enum.doc,
+                    [
+                        Member("value", v.name, f"{v.value}", Doc(brief=v.doc))
+                        for v in enum.values
+                    ],
+                    location=enum.location,
+                )
+            )
+    free = by_owner.get("", [])
+    if free:
+        entries.append(
+            Entry("functions", "functions", "", members=[member(f) for f in free])
+        )
+    header = f"{p}_capi.h"
+    return Reference(
+        "capi",
+        "C",
+        "c",
+        usage=[
+            f"Include `{header}` and link the library that the C ABI build makes. Every "
+            "function returns a status: `XSIGMA_OK` (0) on success, or the code of the C++ "
+            f"exception (`xsigma_capi.h`). After a failure, `{p}_last_error()` gives the "
+            "message for this thread.",
+            "Results come back through the last pointer. An object result is a new handle: "
+            f"release it once with `{p}_release`. Free strings and packed results with "
+            f"`{p}_free`. Arguments stay owned by the caller.",
+            "Containers, optionals and tuples are passed as one packed buffer in native byte "
+            "order, as `xsigma_capi.h` describes. Enums are their C++ value; dates are the "
+            "integer yyyymmdd, 0 for no date.",
+            f"Call `{p}_shutdown()` before the caller's runtime stops: no callback runs after it.",
+        ],
+        example=_example(plan, writer),
+        entries=entries,
+    )
+
+
+def _example(plan: Plan, writer: _Writer) -> str:
+    """Error handling around the first constructor that takes no packed argument."""
+    p = plan.prefix
+    lines = [f'#include "{p}_capi.h"', "#include <stdio.h>", "", "int main(void) {"]
+    fn = next(
+        (
+            f
+            for f in plan.functions
+            if f.kind == "constructor"
+            and all(cp.form in ("bool", "int", "double", "enum") for cp in f.params)
+        ),
+        None,
+    )
+    if fn is None:
+        body = [f'    printf("%d\\n", (int){p}_capi_version());', "    return 0;", "}"]
+        return "\n".join([*lines, *body])
+    args = [writer.arg(cp, i) for i, cp in enumerate(fn.params)]
+    values = {"bool": "1", "int": "1", "double": "1.0", "enum": "0"}
+    call = ", ".join(
+        [
+            *(
+                f"/* {a} */ {values[cp.form]}"
+                for a, cp in zip(args, fn.params, strict=True)
+            ),
+            "&object",
+        ]
+    )
+    lines += [
+        "    xsigma_object* object = NULL;",
+        f"    if ({fn.name}({call}) != XSIGMA_OK) {{",
+        f'        fprintf(stderr, "%s\\n", {p}_last_error());',
+        "        return 1;",
+        "    }",
+        "    /* ... use the object ... */",
+        f"    {p}_release(object);",
+        f"    {p}_shutdown();",
+        "    return 0;",
+        "}",
+    ]
+    return "\n".join(lines)

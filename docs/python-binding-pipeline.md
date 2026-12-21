@@ -20,15 +20,16 @@ Generate the Python backend with:
 
 ```bash
 python -m xbind generate \
-  --model <build>/xbind/api.json \
+  --model build/xbind/api.json \
   --lang python \
-  --out <build>/xbind/py
+  --out build/xbind/py
 ```
 
-A build contains:
+For the package `example.library`, the generator writes these source files
+before compilation.
 
 ```text
-<build>/xbind/py/
+build/xbind/py/
 ├── cpp/
 │   ├── xbind_runtime.h
 │   ├── xbind_casters.h
@@ -38,7 +39,8 @@ A build contains:
     └── example/
         └── library/
             ├── __init__.py
-            └── _examplelibrary*.so or _examplelibrary*.pyd
+            ├── __init__.pyi
+            └── py.typed
 ```
 
 The Python backend implementation is under
@@ -136,14 +138,16 @@ The package layout is:
 example/
 └── library/
     ├── __init__.py
-    └── _examplelibrary.so
+    ├── __init__.pyi
+    ├── py.typed
+    └── _examplelibrary*.so or _examplelibrary*.pyd
 ```
 
 After compilation, CMake copies the generated package files next to the native
 extension. A build-tree import can use:
 
 ```bash
-PYTHONPATH=<build>/xbind/python python
+PYTHONPATH=build/xbind/python python
 ```
 
 ## Python call flow
@@ -151,7 +155,7 @@ PYTHONPATH=<build>/xbind/python python
 ```python
 import example.library as examplelibrary
 
-value = examplelibrary.example_type().calculate(2.0)
+value = examplelibrary.ExampleType().calculate(2.0)
 ```
 
 The call follows:
@@ -192,6 +196,15 @@ bindings/extensions/python/<class>.cpp
 
 using an `xsigma_extend_<class>` hook.
 
+Neither kind of extension is in the API model, so the generated stub cannot
+declare what it adds. Declare those members in
+`bindings/extensions/python/<class>.pyi`; its lines go into the class body of
+`__init__.pyi`:
+
+```python
+def diameter(self) -> float: ...
+```
+
 ## Package a wheel
 
 The generated `bindings/pyproject.toml` declares:
@@ -208,13 +221,33 @@ python -m pip wheel --no-build-isolation --no-deps ./bindings -w dist
 python -m pip install --no-build-isolation ./bindings
 ```
 
-The wheel contains `__init__.py`, the native extension and the linked C++
-implementation. Separate dependency packages provide imported types.
+The wheel contains `__init__.py`, `__init__.pyi`, `py.typed`, `api.json`,
+the native extension and the linked C++ implementation. Separate dependency
+packages provide imported types. Use the packaged model to
+[generate the reference](documentation-generation-potential.md#generate-the-api-reference)
+for that wheel.
 
 ## `.pyi` stubs
 
-XBind does not currently generate `.pyi` stub files.
+The package has an `__init__.pyi` and the PEP 561 marker `py.typed`, so mypy,
+pyright and IDEs check and complete calls to the bindings. The stub is
+generated from the API model with the same choices as the bindings: names,
+properties, operators as special methods, constructors from text, keyword
+constructors of plain structs, and nested classes and enums.
 
-The generated package contains runtime classes and docstrings, but no
-`__init__.pyi`. IDE and static-type support requires a future stub generator
-or a separately maintained stub package.
+- Arguments accept what the converters accept: a date is
+  `datetime.date | float` (an Excel serial), plus `str` when the C++ type
+  parses text; a `std::vector` is any `Sequence`. Results are the types the
+  converters return (`datetime.date`, `list`).
+- A writable field or property whose setter accepts more than its getter
+  returns is a property with a setter.
+- Overloads of an override are in the order of the base class, as type
+  checkers require.
+- A method named like a Python keyword (`raise`) is bound, but only
+  `getattr(obj, "raise")` reaches it, so the stub lists it as a comment.
+- Defaults appear as `...`: C++ applies them.
+
+The end-to-end tests check the stubs of the built packages with mypy's
+`stubtest`. It reports only what a stub cannot say: pybind11's metaclass, the
+marker of native enums, keyword names, and the constructor guards that take
+`*args`.

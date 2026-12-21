@@ -7,6 +7,7 @@ xbind parse    --config xbind.toml --out api.json
 xbind parse    --module ExampleCore --prefix EXAMPLECORE --include-dir include --out api.json
 xbind generate --model api.json --lang python --out build/bindings/python
 xbind check    --model api.json
+xbind docs     --model api.json --out build/docs   # API reference for each language
 xbind outputs  --lang python --module ExampleCore --include-dir include
 xbind init     path/to/ExampleCore      # create bindings/, the packaging project
 xbind macros   EXAMPLECORE              # annotation macros for the export header
@@ -226,6 +227,44 @@ def cmd_generate(args: argparse.Namespace) -> int:
         files = backend_cls().generate(module, index, options)
     for w in caught:
         print(f"warning: {w.message}", file=sys.stderr)
+    write_files(Path(args.out), files)
+    if args.verbose:
+        for f in files:
+            print(Path(args.out) / f.path)
+    return 0
+
+
+def cmd_docs(args: argparse.Namespace) -> int:
+    from xbind.backends import GenerateOptions, write_files
+    from xbind.reference import render
+
+    module = io.load(Path(args.model))
+    index = TypeIndex(module, _imports(args.imports or []))
+    available = plugins.backends()
+    if args.languages:
+        languages = _languages(args.languages)
+        missing = [x for x in languages if not hasattr(available[x], "reference")]
+        if missing:
+            raise SystemExit(f"xbind: no API reference for: {', '.join(missing)}")
+    else:
+        order = ("python", "java", "csharp", "capi", "excel")
+        languages = tuple(
+            sorted(
+                (n for n in available if hasattr(available[n], "reference")),
+                key=lambda n: (order.index(n) if n in order else len(order), n),
+            )
+        )
+    options = GenerateOptions(
+        extensions_dir=Path(args.extensions) if args.extensions else None
+    )
+    refs = []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for name in languages:
+            refs.append(available[name]().reference(module, index, options))  # type: ignore[attr-defined]
+    for w in caught:
+        print(f"warning: {w.message}", file=sys.stderr)
+    files = render(module, refs)
     write_files(Path(args.out), files)
     if args.verbose:
         for f in files:
@@ -478,6 +517,20 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("-v", "--verbose", action="store_true", help="list written files")
     p.set_defaults(func=cmd_generate)
+
+    p = sub.add_parser(
+        "docs", help="api.json -> Markdown API reference, one page per language"
+    )
+    p.add_argument("--model", required=True)
+    p.add_argument("--out", required=True, help="directory for index.md and the pages")
+    p.add_argument("--import", dest="imports", action="append")
+    p.add_argument(
+        "--languages",
+        help="languages to document (comma separated; default: every built-in one)",
+    )
+    p.add_argument("--extensions", help="bindings/extensions directory")
+    p.add_argument("-v", "--verbose", action="store_true", help="list written files")
+    p.set_defaults(func=cmd_docs)
 
     p = sub.add_parser("check", help="validate an api.json (schema and binding rules)")
     p.add_argument("--model", required=True)

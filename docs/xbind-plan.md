@@ -59,4 +59,6 @@ classes = ["numerical::interpolator"]
 
 **Acceptance test** — Compare normalized API models and run the same interpolation call through all five backends for both inputs. Exercise a mixed configuration and a deliberate conflict. Keep an existing macro-based consumer as a compatibility test. Excel stays native and `day_count_fraction` stays non-virtual.
 
-**Later** — Version the C ABI for length-aware strings and unsigned integers. Follow with Python stubs, a shared function registry and cross-language test cases. Keep stable CPU buffers opt-in. Defer GPU support, Bazel and alternative backends until the standalone release works.
+**Documentation and typing** — The [Markdown reference](documentation-generation-potential.md) and [Python type stubs](python-binding-pipeline.md) are implemented. The reference uses the same API model as the bindings. Python packages include `__init__.pyi` and `py.typed`.
+
+**Later** — Version the C ABI for length-aware strings and unsigned integers. Follow with a shared function registry and cross-language test cases. Keep stable CPU buffers opt-in. Defer GPU support, Bazel and alternative backends until the standalone release works.

@@ -29,20 +29,21 @@ from xbind.backends.capi import RUNTIME as CAPI_RUNTIME
 from xbind.backends.capi import factory_object, object_support, storage
 from xbind.diagnostics import BindError, DiagnosticSink
 from xbind.model import naming
-from xbind.model.api import Class, Function, Module, Param, TypeIndex, TypeRef
+from xbind.model.api import Class, Doc, Function, Module, Param, TypeIndex, TypeRef
 from xbind.model.excel import (
     ExcelFunction,
     handle_parts,
     plan_excel,
     text_factory,
 )
-from xbind.model.lowering import assigned_type
+from xbind.model.lowering import assigned_type, selected
 from xbind.model.value_kinds import (
     accepts_date_serial,
     accepts_date_text,
     has_invalid,
 )
 from xbind.plugins import value_kinds
+from xbind.reference import Entry, Member, Reference, RefParam, cpp_name
 
 RUNTIME = Path(__file__).parent / "runtime"
 _XL = "xsigma_xll"
@@ -223,9 +224,7 @@ class _Writer:
 
     def function(self, fn: ExcelFunction, number: int) -> tuple[list[str], str]:
         """(definition, entry in the table of functions)."""
-        has_self = fn.kind == "method" or (
-            fn.kind == "get" and fn.member is not None and not fn.member.static
-        )
+        has_self = _has_self(fn)
         cells = [f"a{i}" for i in range(len(fn.params))]
         symbol = f"{self.id}_xll_{number}"
         params = ", ".join(
@@ -296,6 +295,17 @@ class _Writer:
         return out, self.entry(fn, symbol, has_self)
 
     def entry(self, fn: ExcelFunction, symbol: str, has_self: bool) -> str:
+        help_ = self.arguments(fn, has_self)
+        listed = ", ".join(f"{{{_quote(n)}, {_quote(t)}}}" for n, t in help_)
+        brief = _brief(fn)
+        safe = "true" if fn.threadsafe else "false"
+        return (
+            f"{{{_quote(symbol)}, {_quote(fn.name)}, {_quote(brief)}, {safe}, false, "
+            f"{{{listed}}}}},"
+        )
+
+    def arguments(self, fn: ExcelFunction, has_self: bool) -> list[tuple[str, str]]:
+        """(name, help) of each argument, as the Function Wizard shows them."""
         required = min(fn.overloads, default=0)
         help_: list[tuple[str, str]] = []
         if has_self and fn.cls is not None:
@@ -323,15 +333,7 @@ class _Writer:
             if i >= required and fn.kind != "get":
                 text = f"(optional) {text}".strip()
             help_.append((p.name or f"arg{i + 1}", text or p.name))
-        listed = ", ".join(f"{{{_quote(n)}, {_quote(t)}}}" for n, t in help_)
-        brief = fn.doc.brief or (
-            f"New object: {fn.cls.exposed_name}." if fn.kind == "new" and fn.cls else ""
-        )
-        safe = "true" if fn.threadsafe else "false"
-        return (
-            f"{{{_quote(symbol)}, {_quote(fn.name)}, {_quote(brief)}, {safe}, false, "
-            f"{{{listed}}}}},"
-        )
+        return help_
 
     def source(self) -> str:
         mods = [*self.index.imported, self.module]
@@ -427,6 +429,195 @@ class _Writer:
         )
 
 
+def _has_self(fn: ExcelFunction) -> bool:
+    """The first argument is the cell with the object."""
+    return fn.kind == "method" or (
+        fn.kind == "get" and fn.member is not None and not fn.member.static
+    )
+
+
+def _brief(fn: ExcelFunction) -> str:
+    return fn.doc.brief or (
+        f"New object: {fn.cls.exposed_name}." if fn.kind == "new" and fn.cls else ""
+    )
+
+
+def _cell(t: TypeRef, index: TypeIndex, result: bool = False) -> str:
+    """What a cell holds for a value of type ``t``."""
+    c = t.category
+    if c == "builtin":
+        return "TRUE or FALSE" if t.base_cpp == "bool" else "number"
+    if c in ("string", "string_view"):
+        return "text"
+    if c == "enum":
+        return "text: the name of a value"
+    if c == "optional":
+        inner = _cell(t.args[0], index, result)
+        return f"{inner}, {'#N/A' if result else 'or empty'}"
+    if c in ("vector", "span"):
+        if t.args and t.args[0].category in ("tuple", "vector"):
+            return "table"
+        return "column" if result else "row or column"
+    if c == "map":
+        return "table: key, value"
+    if c == "tuple":
+        return "row"
+    if c == "shared_ptr":
+        return _cell(t.args[0], index, result)
+    if c == "record":
+        cls = index.classes.get(t.name)
+        if cls is not None and cls.kind == "value":
+            return {"date": "date", "string": "text", "double": "number"}.get(
+                value_kinds()[cls.value_kind or ""].wire, "value"
+            )
+        name = cls.exposed_name if cls else t.name
+        return f"object: {name}"
+    return t.base_cpp
+
+
+_EXCEL_KINDS = {"new": "constructor", "make": "constructor", "get": "field"}
+
+
+def _reference(
+    module: Module, index: TypeIndex, functions: list[ExcelFunction], notes: list[str]
+) -> Reference:
+    writer = _Writer(module, index, functions)
+    prefix = (module.excel_prefix or module.prefix).upper()
+    owners: dict[str, list[ExcelFunction]] = {}
+    for fn in functions:
+        owners.setdefault(fn.cls.qualname if fn.cls else "", []).append(fn)
+
+    def member(fn: ExcelFunction) -> Member:
+        has_self = _has_self(fn)
+        args = writer.arguments(fn, has_self)
+        required = min(fn.overloads, default=len(fn.params)) + has_self
+        if fn.kind in ("get", "make"):
+            required = len(args) if fn.kind == "get" else 0
+        shown = [n if i < required else f"[{n}]" for i, (n, _) in enumerate(args)]
+        params = []
+        types = [*([None] if has_self else []), *(p.type for p in fn.params)]
+        for (name, text), t in zip(args, types, strict=True):
+            kind = (
+                f"object: {fn.cls.exposed_name}"
+                if t is None and fn.cls is not None
+                else _cell(t, index)
+                if t is not None
+                else ""
+            )
+            params.append(RefParam(name, kind, text if text != name else ""))
+        if fn.kind == "make":
+            names = ", ".join(
+                naming.strip_member_suffix(f.exposed_name) for f in fn.fields
+            )
+            shown = ["field1", "value1", "[field2]", "[value2]", "..."]
+            params = [
+                RefParam("field1, field2, ...", "text", f"Name of a field: {names}."),
+                RefParam("value1, value2, ...", "value", "Its value."),
+            ]
+        result = (
+            f"object: {fn.cls.exposed_name}"
+            if fn.kind in ("new", "make") and fn.cls is not None
+            else _cell(fn.member.type, index, True)
+            if fn.member is not None
+            else _cell(next(iter(fn.overloads.values())).returns, index, True)
+            if fn.overloads
+            else ""
+        )
+        cpp = cpp_name(next(iter(fn.overloads.values()))) if fn.overloads else ""
+        if fn.member is not None:
+            cpp = fn.member.name
+        doc = replace(fn.doc, brief=_brief(fn), params={})
+        notes = []
+        if fn.kind in ("new", "make"):
+            notes.append(
+                "The cell shows a handle; other cells pass that cell where they need the object."
+            )
+        if fn.threadsafe:
+            notes.append("Calculated on several threads.")
+        return Member(
+            _EXCEL_KINDS.get(fn.kind, fn.kind),
+            fn.name,
+            f"={fn.name}({', '.join(shown)})",
+            doc,
+            params,
+            "" if result == "void" else result,
+            cpp,
+            notes,
+        )
+
+    entries = []
+    for cls in index.module.classes:
+        fns = owners.get(cls.qualname, [])
+        if fns:
+            entries.append(
+                Entry(
+                    "class",
+                    f"{prefix}.{cls.exposed_name.upper()}.*",
+                    cls.qualname,
+                    doc=cls.doc,
+                    members=[member(fn) for fn in fns],
+                    location=cls.location,
+                )
+            )
+    for enum in module.enums:
+        if selected(enum.only, "excel"):
+            entries.append(
+                Entry(
+                    "enum",
+                    enum.exposed_name,
+                    enum.qualname,
+                    doc=enum.doc,
+                    members=[
+                        Member("value", v.name, f'"{v.name}"', Doc(brief=v.doc))
+                        for v in enum.values
+                    ],
+                    notes=["A cell gives the name of the value, in any case."],
+                    location=enum.location,
+                )
+            )
+    if owners.get(""):
+        entries.append(
+            Entry("functions", prefix, "", members=[member(f) for f in owners[""]])
+        )
+    sample = next((f for f in functions if f.kind == "new" and 0 in f.overloads), None)
+    example = []
+    if sample is not None:
+        example.append(f"A1: ={sample.name}()")
+        method = next(
+            (
+                f
+                for f in functions
+                if f.kind == "method" and f.cls is sample.cls and not f.params
+            ),
+            None,
+        )
+        if method is not None:
+            example.append(f"A2: ={method.name}(A1)")
+    example.append(f"A3: ={prefix}.LASTERROR()")
+    return Reference(
+        "excel",
+        "Excel",
+        "",
+        usage=[
+            f"Load the add-in (`.xll`). Its functions are named `{prefix}.<CLASS>.<METHOD>`. "
+            "A method takes the cell that holds the object as its first argument. `.NEW` "
+            "calls a constructor; `.MAKE` builds an object from pairs of a field name and a "
+            "value, in any order.",
+            "An object belongs to the cell that made it and is replaced when that cell is "
+            f"calculated again. `={prefix}.HANDLES()` lists the live ones. Pasting an object "
+            "as a value breaks it sooner or later.",
+            f"A failed call returns `#VALUE!`; `={prefix}.LASTERROR()` gives the reason and "
+            f"`={prefix}.SHOWLOG()` shows the log window. An error value in an argument is "
+            "passed on. Dates are date serials (1900 date system).",
+            "Functions that only change an object are left out, because Excel would not "
+            "calculate the cells that use it again.",
+        ],
+        example="\n".join(example),
+        entries=entries,
+        omitted=notes,
+    )
+
+
 class ExcelBackend:
     name: ClassVar[str] = "excel"
     schema_versions: ClassVar[tuple[int, ...]] = (1,)
@@ -461,3 +652,12 @@ class ExcelBackend:
                 for path, file in self._FIXED.items()
             ),
         ]
+
+    def reference(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> Reference:
+        sink = DiagnosticSink()
+        functions, notes = plan_excel(module, index, sink)
+        if sink.errors:
+            raise BindError(sink.errors)
+        return _reference(module, index, functions, notes)

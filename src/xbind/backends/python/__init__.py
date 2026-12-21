@@ -54,6 +54,7 @@ from xbind.model.lowering import (
     selected,
 )
 from xbind.model.registry import registrations
+from xbind.reference import Reference
 from xbind.model.value_kinds import (
     accepts_date_serial,
     accepts_date_text,
@@ -1318,6 +1319,13 @@ class _Generator:
             )
         if py_ext:
             files.append(GeneratedFile(f"{pkg_dir}/_extensions/__init__.py", ""))
+        from xbind.backends.python.stubs import stub
+
+        files += [
+            self.options.source(f"{pkg_dir}/__init__.pyi", stub(self, public)),
+            # PEP 561: type checkers read the stubs of an installed package with this marker.
+            GeneratedFile(f"{pkg_dir}/py.typed", ""),
+        ]
         if any(d.severity is Severity.ERROR for d in self.diags):
             raise BindError(self.diags)
         return files
@@ -1553,7 +1561,7 @@ class PythonBackend:
             "cpp/module.cpp",
         ]
         out += [f"cpp/{naming.header_id(h)}.cpp" for h in sorted(spec.headers)]
-        out.append(f"{pkg_dir}/__init__.py")
+        out += [f"{pkg_dir}/__init__.py", f"{pkg_dir}/__init__.pyi", f"{pkg_dir}/py.typed"]
         py_ext = sorted(Path(f).stem for f in spec.extension_files if f.endswith(".py"))
         out += [f"{pkg_dir}/_extensions/{n}.py" for n in py_ext]
         if py_ext:
@@ -1568,3 +1576,10 @@ class PythonBackend:
         for d in gen.diags:
             warnings.warn(d.format(), stacklevel=2)
         return files
+
+    def reference(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> Reference:
+        from xbind.backends.python.reference import reference
+
+        return reference(_Generator(module, index, options))

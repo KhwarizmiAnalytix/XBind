@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -188,9 +189,17 @@ def test_macro_block_matches_the_reference() -> None:
         encoding="utf-8"
     )
     words = [" ".join(line.split()) for line in reference.splitlines()]
-    for line in project.macro_block("DATETIME").splitlines():
-        if line.startswith("#define"):
-            assert any(w.startswith(line) for w in words), line
+    # The reference shows the macros of an example library; use its prefix.
+    found = re.search(r"^#define (\w+)_EXPOSE\b", reference, re.MULTILINE)
+    assert found, "docs/annotations.md shows no <PREFIX>_EXPOSE macro"
+    defines = [
+        line
+        for line in project.macro_block(found.group(1)).splitlines()
+        if line.startswith("#define")
+    ]
+    assert defines
+    for line in defines:
+        assert any(w.startswith(line) for w in words), line
 
 
 @needs_libclang

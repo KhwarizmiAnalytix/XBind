@@ -15,7 +15,15 @@ ruff check src Testing/Python
 After an intentional change to generated output, refresh the golden files and review the diff.
 
 ```bash
-XBIND_UPDATE_GOLDEN=1 python -m pytest Testing/Python/test_frontend.py Testing/Python/test_*_backend.py
+XBIND_UPDATE_GOLDEN=1 python -m pytest Testing/Python/test_frontend.py Testing/Python/test_*_backend.py Testing/Python/test_reference.py
+```
+
+To check the [reference pages](../Testing/Python/golden/docs/index.md) and
+Python stubs without updating any files, run the focused tests with
+`XBIND_UPDATE_GOLDEN` unset.
+
+```bash
+python -m pytest Testing/Python/test_reference.py Testing/Python/test_stubs.py
 ```
 
 The end-to-end test (`Testing/Python/test_e2e.py`) builds `Testing/Python/fixtures/demo` with CMake and
@@ -33,14 +41,15 @@ which turns those skips into failures.
 
 ```
 src/xbind/
-  cli.py                 xbind parse | generate | check | outputs | init | macros | …
+  cli.py                 xbind parse | generate | check | docs | outputs | init | macros | …
+  reference.py           xbind docs: Markdown from each backend's reference()
   annotations.py         the xsigma:* vocabulary
   frontend/              libclang discovery, compile flags, AST walk, type mapping
   model/                 api.json dataclasses + JSON Schema, naming, resolution, validation,
                          value kinds, Doxygen parsing; lowering.py and excel.py: which
                          functions a language gets
-  backends/python/       pybind11 generator and Jinja2 templates, runtime/ (C++ support code
-                         and the interpreter)
+  backends/python/       pybind11 generator and Jinja2 templates, stubs.py (__init__.pyi),
+                         runtime/ (C++ support code and the interpreter)
   backends/capi/         C ABI: plan.py (the functions), generator, runtime/ (C and C++)
   backends/java/         Java classes over the C ABI, runtime/ (package io.xbind)
   backends/csharp/       C# classes over the C ABI, runtime/ (namespace XBind)
@@ -52,7 +61,7 @@ Testing/Python/
   fixtures/demo/         small library covering every feature (+ extensions)
   fixtures/cases/        C++ that is easy to bind wrongly; checked in every language
   fixtures/invalid/      one header per expected failure
-  golden/                expected api.json and generated sources
+  golden/                expected api.json, generated sources and docs/ (xbind docs)
   e2e/                   CMake project + checks run against the built module
 docs/annotations.md      reference for library authors
 docs/languages.md        the bindings as seen from each language
@@ -78,6 +87,8 @@ The [technical review](technical-review.md) records historical scores, test resu
 | Excel backend: `.xll` add-in | Tested in mock Excel and installed 64-bit Excel on Windows (290 ExampleCore checks across four workbooks) |
 | C# backend (`DllImport`-free function pointers over the C ABI): .NET 8 or later, no .NET Framework | Done; run so far on the .NET 10 runtime, Windows |
 | Wheel and Java packaging | Generated cibuildwheel settings and Maven POM, `merge-jars` for matching builds. Windows smoke tests passed. Cross-platform release testing remains open |
-| Bazel rule, `.pyi` stubs | Not started |
+| API reference (`xbind docs`): Markdown, one page per language and an index of names | Done |
+| Python `.pyi` stubs and `py.typed`, checked with mypy's stubtest | Done |
+| Bazel rule | Not started |
 | [Dense matrix buffers](annotations.md#dense-matrices-in-python) | Zero-copy C++ to Python views via `memoryview` and NumPy |
 | The function registry, one test specification shared by all languages | Not started |

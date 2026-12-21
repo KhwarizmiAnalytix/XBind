@@ -44,6 +44,14 @@ from xbind.model.docs import docstring
 from xbind.model.lowering import exception_mapping, selected
 from xbind.model.value_kinds import has_invalid
 from xbind.plugins import value_kinds
+from xbind.reference import (
+    Entry,
+    Member,
+    Reference,
+    RefParam,
+    cpp_name,
+    exception_table,
+)
 
 RUNTIME = Path(__file__).parent / "runtime"
 RT = "io.xbind"
@@ -691,7 +699,10 @@ class _Java:
         owner = next(p.module for p in self.plans.values() if fn in p.functions)
         return f"{self.package(owner)}.{self.library_class(owner)}"
 
-    def constructors(self, cls: Class, handles: dict[str, str]) -> list[str]:
+    def constructor_groups(
+        self, cls: Class
+    ) -> list[tuple[CFunction | None, CFunction | None]]:
+        """(C++ constructor, constructor for a script's subclass) of each Java constructor."""
         groups: dict[tuple[str, ...], dict[str, CFunction]] = {}
         for fn in self.by_class.get(cls.qualname, []):
             if (
@@ -704,10 +715,12 @@ class _Java:
             ):
                 sig = tuple(self.jtype(p.type).split("<")[0] for p in fn.params)
                 groups.setdefault(sig, {}).setdefault(fn.kind, fn)
+        return [(g.get("constructor"), g.get("script")) for g in groups.values()]
+
+    def constructors(self, cls: Class, handles: dict[str, str]) -> list[str]:
         out = []
         simple = self.simple(cls.qualname)
-        for group in groups.values():
-            made, script = group.get("constructor"), group.get("script")
+        for made, script in self.constructor_groups(cls):
             first = made or script
             assert first is not None and first.source is not None
             names = [self.param_name(p, i) for i, p in enumerate(first.params)]
@@ -909,8 +922,7 @@ class _Java:
             return ""
         return "Long.hashCode(hash())"
 
-    def exception_file(self, cls: Class) -> str:
-        simple = self.simple(cls.qualname)
+    def exception_base(self, cls: Class) -> str:
         base = next(
             (
                 self.name(a)
@@ -924,6 +936,11 @@ class _Java:
         if not base:
             standard = exception_mapping(cls).java
             base = f"{RT if standard == 'NativeException' else 'java.lang'}.{standard}"
+        return base
+
+    def exception_file(self, cls: Class) -> str:
+        simple = self.simple(cls.qualname)
+        base = self.exception_base(cls)
         return (
             "\n".join(
                 [
@@ -985,10 +1002,10 @@ class _Java:
             + "\n"
         )
 
-    def functions_file(self, name: str) -> str:
-        handles: dict[str, str] = {}
+    def free_methods(self) -> list[_Method]:
+        """The static methods of the free functions' class."""
         seen: set[tuple[str, ...]] = set()
-        body: list[str] = []
+        out: list[_Method] = []
         for fn in self.plans[self.module.name].functions:
             src = fn.source
             if (
@@ -1027,8 +1044,16 @@ class _Java:
                 )
                 continue
             seen.add(sig)
+            out.append(m)
+        return out
+
+    def functions_file(self, name: str) -> str:
+        handles: dict[str, str] = {}
+        body: list[str] = []
+        methods = self.free_methods()
+        for m in methods:
             body += ["", *self.method(m, handles, False)]
-        if not seen:
+        if not methods:
             return ""
         return (
             "\n".join(
@@ -1141,6 +1166,217 @@ class _Java:
         return out
 
 
+    # ------------------------------------------------------------- reference
+    def ref_member(self, kind: str, m: _Method, head: str) -> Member:
+        names = [self.param_name(p, i) for i, p in enumerate(m.params)]
+        params = [
+            RefParam(n, self.jtype(p.type), m.doc.params.get(p.name, ""))
+            for p, n in zip(m.params, names, strict=True)
+        ]
+        returns = self.jtype(m.returns)
+        cpp = cpp_name(m.fn.source) if m.fn and m.fn.source else ""
+        if m.fn and m.fn.member:
+            cpp = m.fn.member.name
+        return Member(
+            kind,
+            m.name,
+            f"{head} {self.declaration(m)};",
+            m.doc,
+            params,
+            "" if returns == "void" else returns,
+            cpp,
+        )
+
+    def reference(self) -> Reference:
+        entries: list[Entry] = []
+        taken: set[str] = set()
+        sample: str | None = None
+        for cls in self.plans[self.module.name].classes:
+            if not selected(cls.only, "java"):
+                continue
+            simple = self.simple(cls.qualname)
+            taken.add(simple)
+            own, every = self.resolve(cls.qualname)
+            base = self.java_base(cls)
+            abstract = cls.extensible and (
+                cls.abstract or any(m.abstract for m in every.values())
+            )
+            members: list[Member] = []
+            for made, script in self.constructor_groups(cls):
+                first = made or script
+                assert first is not None and first.source is not None
+                names = [self.param_name(p, i) for i, p in enumerate(first.params)]
+                doc = replace(first.source.doc, returns="")
+                params = ", ".join(
+                    f"{self.jtype(p.type)} {n}"
+                    for p, n in zip(first.params, names, strict=True)
+                )
+                access = "public" if made else "protected"
+                if made and not abstract and not names and sample is None:
+                    sample = simple
+                members.append(
+                    Member(
+                        "constructor",
+                        simple,
+                        f"{access} {simple}({params});",
+                        doc,
+                        [
+                            RefParam(n, self.jtype(p.type), doc.params.get(p.name, ""))
+                            for p, n in zip(first.params, names, strict=True)
+                        ],
+                        cpp=first.source.name,
+                        notes=[] if made else ["For a subclass written in Java."],
+                    )
+                )
+            for m in sorted(own, key=lambda m: not m.static):
+                access = "protected" if m.protected else "public"
+                words = [access, *(["static"] if m.static else [])]
+                words += ["abstract"] if m.abstract else []
+                kind = (
+                    "override"
+                    if m.protected or m.abstract
+                    else "static"
+                    if m.static
+                    else "operator"
+                    if m.fn is not None and m.fn.kind == "operator"
+                    else "method"
+                )
+                member = self.ref_member(kind, m, " ".join(words))
+                if (
+                    m.fn is not None
+                    and m.fn.kind == "operator"
+                    and m.name == "equalTo"
+                    and self.record(m.params[0].type) == cls.qualname
+                ):
+                    member.notes.append(
+                        "`equals` calls it, and `hashCode` the C++ `hash()`."
+                        if self.hashed(every)
+                        else "`equals` calls it. Without a C++ `hash()`, every object "
+                        "has the same `hashCode`, so large hash maps are slow."
+                    )
+                members.append(member)
+            chain = {base, *self.index.classes[base].ancestors} if base else set()
+            for other in cls.ancestors:
+                if other not in chain and other in self.index.classes:
+                    name = self.name(other)
+                    members.append(
+                        Member(
+                            "view",
+                            f"as{self.simple(other)}",
+                            f"public {name} as{self.simple(other)}();",
+                            Doc(brief=f"This object as its C++ base `{other}`."),
+                            returns=name,
+                        )
+                    )
+            extends = self.name(base) if base else f"{RT}.NativeObject"
+            notes = [
+                "Extend it: C++ calls the methods that the Java subclass overrides."
+                if cls.extensible
+                else "C++ does not call methods overridden in Java: the class is not "
+                "EXTENSIBLE."
+            ]
+            entries.append(
+                Entry(
+                    "class",
+                    simple,
+                    cls.qualname,
+                    f"public {'abstract ' if abstract else ''}class {simple} extends {extends}",
+                    cls.doc,
+                    members,
+                    notes,
+                    cls.location,
+                )
+            )
+        for cls in self.exceptions:
+            simple = self.simple(cls.qualname)
+            taken.add(simple)
+            entries.append(
+                Entry(
+                    "exception",
+                    simple,
+                    cls.qualname,
+                    f"public class {simple} extends {self.exception_base(cls)}",
+                    cls.doc,
+                    location=cls.location,
+                )
+            )
+        for enum in self.module.enums:
+            if not selected(enum.only, "java"):
+                continue
+            simple = self.simple(enum.qualname)
+            taken.add(simple)
+            values = []
+            for v in enum.values:
+                name = v.name + "_" if v.name in _KEYWORDS else v.name
+                values.append(
+                    Member("value", name, f"{simple}.{name}  // {v.value}", Doc(brief=v.doc))
+                )
+            entries.append(
+                Entry(
+                    "enum",
+                    simple,
+                    enum.qualname,
+                    f"public enum {simple}",
+                    enum.doc,
+                    values,
+                    [
+                        "`value()` gives the C++ value, `fromValue(long)` the constant.",
+                    ],
+                    enum.location,
+                )
+            )
+        holder = naming.pascal(naming.identifier(self.module.name))
+        if holder in taken:
+            holder += "Functions"
+        free = [
+            replace(
+                self.ref_member("function", m, "public static"),
+                name=f"{holder}.{m.name}",
+            )
+            for m in self.free_methods()
+        ]
+        if free:
+            entries.append(Entry("functions", holder, "", members=free))
+        if self.sink.errors:
+            raise BindError(self.sink.errors)
+        package = self.package(self.module)
+        example = [f"import {package}.*;", "", "public final class Main {"]
+        example += ["    public static void main(String[] args) {"]
+        if sample is not None:
+            example += [
+                f"        try ({sample} object = new {sample}()) {{",
+                "            // ... use the object ...",
+                "        }",
+            ]
+        elif entries:
+            example.append(
+                f"        System.out.println({entries[0].name}.class.getName());"
+            )
+        example += ["    }", "}"]
+        return Reference(
+            "java",
+            "Java",
+            "java",
+            usage=[
+                f"The classes are in the package `{package}`. Put the jar on the class "
+                "path: it holds the native library of the platform it was built on. Java 22 "
+                "or later is needed (Java 21 with `--enable-preview`); pass "
+                "`--enable-native-access=ALL-UNNAMED` to avoid a warning.",
+                "Every object holds a C++ object. `close()`, or a `try` with resources, "
+                "releases it at once; otherwise the garbage collector does. Changing an "
+                "object that C++ returned as `const` throws `IllegalArgumentException`.",
+                exception_table(
+                    "Java",
+                    lambda m: f"{RT}.{m.java}"
+                    if m.java == "NativeException"
+                    else m.java,
+                ),
+            ],
+            example="\n".join(example),
+            entries=entries,
+        )
+
+
 class JavaBackend:
     name: ClassVar[str] = "java"
     schema_versions: ClassVar[tuple[int, ...]] = (1,)
@@ -1163,3 +1399,8 @@ class JavaBackend:
             GeneratedFile("sources.txt", sources),
             GeneratedFile("stamp.txt", digest + "\n"),
         ]
+
+    def reference(
+        self, module: Module, index: TypeIndex, options: GenerateOptions
+    ) -> Reference:
+        return _Java(module, index, options).reference()

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import keyword
 import os
 import re
 import shutil
@@ -179,6 +180,48 @@ def _run(build: Path, *args: str) -> subprocess.CompletedProcess[str]:
 def test_generated_module_behaves(built: Path) -> None:
     proc = _run(built)
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+#: What stubtest reports for every pybind11 package, which a stub cannot say: classes use
+#: pybind11's own metaclass, native enums carry a marker, a method named like a Python
+#: keyword cannot be declared, and the guards that XBind wraps around constructors (no
+#: direct instances of an abstract class, fields as keywords) take any arguments and
+#: forward them to the constructors that the stub declares. (mypy 1.x says "argument",
+#: 2.x "parameter".)
+_STUBTEST_EXPECTED = (
+    re.compile(r"\S+ is inconsistent, metaclass differs"),
+    re.compile(r"\S+\.__pybind11_native_enum__ is not present in stub"),
+    re.compile(rf"\S+\.(?:{'|'.join(keyword.kwlist)}) is not present in stub"),
+    re.compile(
+        r"\S+\.__init__ is inconsistent, stub does not have \*{1,2}(args|kwargs) "
+        r'(argument|parameter) "(args|kwargs|fields)"'
+    ),
+)
+
+
+@pytest.mark.parametrize(
+    ("package", "folder"),
+    [("xsb_demo", ("xbind", "python")), ("xsb_cases", ("cases", "python"))],
+)
+def test_stubs_match_the_built_module(
+    built: Path, tmp_path: Path, package: str, folder: tuple[str, ...]
+) -> None:
+    pytest.importorskip("mypy.stubtest", reason="mypy is a dev dependency")
+    path = str(built.joinpath(*folder))
+    proc = subprocess.run(
+        [sys.executable, "-m", "mypy.stubtest", "--concise", package],
+        env={**os.environ, "PYTHONPATH": path, "MYPYPATH": path},
+        cwd=tmp_path,  # mypy's cache
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    lines = [x for x in proc.stdout.splitlines() if x.strip()]
+    problems = [x for x in lines if not any(p.fullmatch(x) for p in _STUBTEST_EXPECTED)]
+    assert not problems, "\n".join(problems) + proc.stderr
+    # A stub that mypy cannot read is reported on stderr, with no line on stdout.
+    assert lines or proc.returncode == 0, proc.stderr
 
 
 def test_clean_shutdown_with_registered_script_object(built: Path) -> None:
