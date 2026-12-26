@@ -20,7 +20,7 @@ namespace XBind;
 public sealed unsafe class Library
 {
     public const string PathVariable = "XBIND_LIBRARY_PATH";
-    private const int CapiVersion = 3;
+    private const int CapiVersion = 4;
 
     private sealed record Registered(Type Type, Func<Handle, NativeObject> Make);
 

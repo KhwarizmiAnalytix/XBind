@@ -26,6 +26,7 @@
 #include <typeinfo>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "xsigma_capi.h"
@@ -655,6 +656,24 @@ template <typename A, typename B> struct codec<std::pair<A, B>>
     {
         A first = read_element<A>(r);
         return {std::move(first), read_element<B>(r)};
+    }
+};
+template <typename... Ts> struct codec<std::variant<Ts...>>
+{
+    static void write(writer& w, const std::variant<Ts...>& v)
+    {
+        w.raw(static_cast<uint8_t>(v.index()));
+        std::visit([&w](const auto& x) { codec<std::decay_t<decltype(x)>>::write(w, x); }, v);
+    }
+    static std::variant<Ts...> read(reader& r) { return read(r, std::index_sequence_for<Ts...>{}); }
+    template <std::size_t... I>
+    static std::variant<Ts...> read(reader& r, std::index_sequence<I...> /*unused*/)
+    {
+        std::optional<std::variant<Ts...>> v;
+        const auto                         index = r.raw<uint8_t>();
+        ((index == I ? void(v.emplace(std::in_place_index<I>, read_element<Ts>(r))) : void()), ...);
+        require(v.has_value(), "packed argument has no such alternative");
+        return std::move(*v);
     }
 };
 template <typename T> struct codec<std::shared_ptr<T>>

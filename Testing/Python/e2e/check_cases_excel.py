@@ -43,6 +43,21 @@ def check_date_inputs() -> None:
     fails("invalid event date", "EVENT_DAY", "bad")
 
 
+def check_variants() -> None:
+    assert call("DAYS", 12.75) == 12.75
+    assert call("DAYS", "5Y") == 500 and call("DAYS", "01Jan1900") == 1
+    fails("when: invalid event date; invalid period bad", "DAYS", "bad")
+    fails("when: a value is missing", "DAYS", None)
+    assert call("DAYS", CellError("#N/A")) == CellError("#N/A")
+    ladder = call("LADDER.MAKE", "first", 1, "later", [[2.0], [3.0]])
+    assert call("LAST", 7) == 7 and call("LAST", ladder) == 3
+    fails("expected a number; there is no object called", "LAST", "bad")
+    assert call("RATE_OF", 0.25) == 0.25
+    assert call("RATE_OF", call("CURVE.NEW", 0.5)) == 0.5
+    assert call("READ_ALL", [["1.5", "a"]]) == [[1.5], ["a"]]
+    assert call("TWICE", 2) == 4 and call("TWICE", [[1, 2.5]]) == [[2], [5]]
+
+
 def check_objects() -> None:  # M1, W7, S2
     fails("c: a value is missing", "PRICE", None)
     assert call("PRICE_OR_ZERO", None) == 0
@@ -78,6 +93,6 @@ def check_members() -> None:  # W1 to W4, W6, B1, B2, B4, W9
 
 
 if __name__ == "__main__":
-    for check in (check_date_inputs, check_objects, check_members):
+    for check in (check_date_inputs, check_variants, check_objects, check_members):
         check()
         print(f"ok {check.__name__}")

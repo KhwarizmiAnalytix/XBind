@@ -84,6 +84,17 @@ def check_null() -> None:  # M1
     lib.cases_release(curve)
 
 
+def check_variants() -> None:
+    days = "days__variant_event_date_period"
+    for packed, value in (
+        (struct.pack("=Bq", 0, 19000112), 12),
+        (struct.pack("=Bq2s", 1, 2, b"5Y"), 500),
+    ):
+        assert number(days, packed, len(packed)) == value
+    wrong = struct.pack("=Bd", 2, 1.0)
+    fails(INVALID, "no such alternative", days, wrong, len(wrong), out=ct.c_double)
+
+
 def check_const() -> None:  # W7
     official = obj("official__void")
     fails(INVALID, "read-only", "curve_set_rate__double", official, 8.0)

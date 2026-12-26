@@ -6,8 +6,10 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
+from dataclasses import replace
 
-from xbind.model.api import Doc
+from xbind.model.api import Doc, TypeRef
 
 _TAG = re.compile(r"^[@\\](\w+)\s*(.*)$")
 #: Inline Doxygen commands that only change formatting (``@p name`` -> ``name``).
@@ -104,3 +106,27 @@ def docstring(doc: Doc) -> str:
     if doc.returns:
         parts.append(f"Returns:\n    {doc.returns}")
     return "\n\n".join(parts)
+
+
+def state_alternatives(
+    doc: Doc,
+    params: Iterable[tuple[str, TypeRef]],
+    returns: TypeRef,
+    spell: Callable[[TypeRef], str],
+) -> Doc:
+    """``doc`` with the types that each ``std::variant`` holds, for a language whose own type for
+    it (``Object``) does not say them."""
+
+    def types(t: TypeRef) -> str:
+        variant = next((x for x in t.walk() if x.category == "variant"), None)
+        return " or ".join(spell(a) for a in variant.args) if variant else ""
+
+    given = {
+        name: f"{doc.params.get(name, '')} Takes {types(t)}.".strip()
+        for name, t in params
+        if types(t)
+    }
+    result = doc.returns
+    if types(returns):
+        result = f"{result} Is {types(returns)}.".strip()
+    return replace(doc, params={**doc.params, **given}, returns=result)

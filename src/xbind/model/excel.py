@@ -75,6 +75,8 @@ def rank(t: TypeRef) -> int:
     inner = [rank(a) for a in t.args]
     if t.category == "optional":
         return inner[0]
+    if t.category == "variant":  # of several sizes: nothing can hold it
+        return max(2, *inner) if any(inner) else 0
     if t.category in ("tuple", "pair"):
         return 1 if not any(inner) else 9
     if t.category in ("vector", "span"):

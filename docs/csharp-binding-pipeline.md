@@ -77,6 +77,7 @@ Typical mappings:
 | `std::string` | `string` |
 | enum | C# `enum` |
 | optional | nullable object |
+| variant | `object` |
 | vector | array or `List<T>` |
 | exposed class | C# class |
 

@@ -72,6 +72,7 @@ _STD_TEMPLATES = {
     "std::unordered_map": "map",
     "std::pair": "tuple",
     "std::tuple": "tuple",
+    "std::variant": "variant",
 }
 
 #: How many template arguments the spelling keeps (the rest are defaulted ones such

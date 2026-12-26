@@ -50,6 +50,7 @@ int main()
     round_trip(std::tuple<int, std::string, std::optional<float>>{3, "x", 0.5F}, "tuple");
     round_trip(std::pair<uint8_t, std::vector<bool>>{255, {true, false}}, "pair");
     round_trip(std::vector<std::vector<int64_t>>{{1, INT64_MIN}, {}}, "nested vector");
+    round_trip(std::vector<std::variant<bool, std::string>>{true, "x"s}, "variant");
 
     uint8_t* data = nullptr;
     int64_t  size = 0;

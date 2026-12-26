@@ -11,6 +11,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** How a Java type is packed (format: xsigma_capi.h). Used by generated code only. */
 public interface Codec<T> {
@@ -154,5 +156,46 @@ public interface Codec<T> {
                     d.write(w, v.fourth());
                 },
                 r -> new Tuple4<>(a.read(r), b.read(r), c.read(r), d.read(r)));
+    }
+
+    /** One of the types of a {@code std::variant}. */
+    record Alternative<T>(Class<?> type, Codec<T> codec) {
+        @SuppressWarnings("unchecked")
+        void write(Writer w, Object value) {
+            codec.write(w, (T) value);
+        }
+    }
+
+    static <T> Alternative<T> alternative(Class<?> type, Codec<T> codec) {
+        return new Alternative<>(type, codec);
+    }
+
+    /** {@code std::variant}: an object of one of the types; a number may widen, as in Java. */
+    static Codec<Object> variant(Alternative<?>... alternatives) {
+        return of(
+                (w, v) -> {
+                    for (Object x = v; x != null; x = wider(x)) {
+                        for (int i = 0; i < alternatives.length; ++i) {
+                            if (alternatives[i].type().isInstance(x)) {
+                                w.putByte(i);
+                                alternatives[i].write(w, x);
+                                return;
+                            }
+                        }
+                    }
+                    throw new IllegalArgumentException("expected "
+                            + Stream.of(alternatives).map(a -> a.type().getSimpleName())
+                                    .collect(Collectors.joining(" or "))
+                            + ", got " + (v == null ? "null" : v.getClass().getSimpleName()));
+                },
+                r -> alternatives[r.getByte()].codec().read(r));
+    }
+
+    private static Object wider(Object value) {
+        if (value instanceof Integer i) {
+            return i.longValue();
+        }
+        return value instanceof Long || value instanceof Float
+                ? ((Number) value).doubleValue() : null;
     }
 }

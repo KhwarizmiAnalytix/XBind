@@ -111,6 +111,23 @@ def check_date_inputs() -> None:
     raises(ValueError, "invalid event date", lambda: c.event_day("bad"))
 
 
+def check_variants() -> None:
+    import datetime
+
+    assert c.days(datetime.date(1900, 1, 12)) == 12
+    assert c.days("5Y") == 500
+    assert c.days("01Jan1900") == 1  # text that only the date can read
+    assert c.days(12.75) == 12.75
+    raises(ValueError, "invalid event date; invalid period bad", lambda: c.days("bad"))
+    raises(TypeError, "incompatible function arguments", lambda: c.days([]))
+    ladder = c.Ladder(first=1.0, later=[2.0, 3.0])
+    assert (c.last(7), c.last(7.5), c.last(ladder)) == (7, 7.5, 3)
+    assert c.rate_of(0.25) == 0.25 and c.rate_of(c.Curve(0.5)) == 0.5
+    raises(TypeError, "incompatible function arguments", lambda: c.rate_of(None))
+    assert c.read_all(["1.5", "a"]) == [1.5, "a"]
+    assert c.twice(2) == 4 and c.twice([1, 2.5]) == [2, 5]
+
+
 def check_null() -> None:  # M1
     raises(TypeError, "incompatible function arguments", lambda: c.price(None))
     raises(

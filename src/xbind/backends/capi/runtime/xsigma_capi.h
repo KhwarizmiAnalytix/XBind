@@ -16,6 +16,7 @@
  *              state are packed as optionals.
  *   vector     int64 count, elements | map  int64 count, key and value pairs
  *   tuple      the elements, in order
+ *   variant    1 byte: the number of the alternative, from 0; then its value
  *
  * A date is the integer yyyymmdd; 0 is "no date" when it is passed directly.
  */
@@ -36,7 +37,7 @@ extern "C"
 #endif
 
 /* Changes whenever this file or the packing does; see <module>_capi_version(). */
-#define XSIGMA_CAPI_VERSION 3
+#define XSIGMA_CAPI_VERSION 4
 
     enum
     {

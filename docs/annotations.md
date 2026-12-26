@@ -153,8 +153,8 @@ members fail the build and are listed. Plugins can add kinds through
    construct the class and override every virtual.
 2. A bound member whose type is not built-in, a supported standard type (`std::string`,
    `std::string_view`, `std::vector`, `std::optional`, `std::span`, `std::map`,
-   `std::pair`/`std::tuple`, `std::function`, `std::shared_ptr`), a `VALUE` type, or an
-   exposed (or imported) class or enum fails the build. The error names the annotation
+   `std::pair`/`std::tuple`, `std::variant`, `std::function`, `std::shared_ptr`), a `VALUE`
+   type, or an exposed (or imported) class or enum fails the build. The error names the annotation
    to add. So does a type that a script could not use as C++ means it: an output parameter
    (`std::vector<double>&`, `std::span<double>`), an object of a class that cannot be copied
    passed by value, or a pointer to anything but an exposed class.

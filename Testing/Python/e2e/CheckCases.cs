@@ -67,6 +67,27 @@ public static class CheckCases
         public override double Mid() => base.Mid() + 1;
     }
 
+    static void Variants()
+    {
+        Same(Cases.Days(new DateOnly(1900, 1, 12)), 12.0);
+        Same(Cases.Days("5Y"), 500.0);
+        Fails<ArgumentException>("invalid period bad", () => Cases.Days("bad"));
+        Fails<ArgumentException>("expected DateOnly or String, got Double", () => Cases.Days(1.0));
+        Fails<ArgumentException>("got null", () => Cases.Days(null!));
+        Ladder ladder = new();
+        ladder.SetLater(new double[] { 2, 3 });
+        Same(Cases.Last(7), 7.0);
+        Same(Cases.Last(7L), 7.0);
+        Same(Cases.Last(7.5F), 7.5);
+        Same(Cases.Last(ladder), 3.0);
+        Same(Cases.RateOf(new Curve(0.5)), 0.5);
+        List<object> read = Cases.ReadAll(new() { "1.5", "a" });
+        Same(read[0], 1.5);
+        Same(read[1], "a");
+        Same(Cases.Twice(2), 4.0);
+        Same(((double[])Cases.Twice(new[] { 1, 2.5 }))[1], 5.0);
+    }
+
     static void Nulls() // M1
     {
         Fails<ArgumentException>("object argument is NULL", () => Cases.Price(null));
@@ -179,6 +200,7 @@ public static class CheckCases
 
     public static int Main()
     {
+        Variants();
         Nulls();
         ReadOnly();
         Lent();

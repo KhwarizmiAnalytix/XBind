@@ -6,12 +6,32 @@ using System.Collections.Generic;
 
 namespace XBind;
 
+/// <summary>A codec whose type is known at run time only: one of the types of a variant.</summary>
+public abstract class Codec
+{
+    internal abstract Type Type { get; }
+
+    internal abstract bool Takes(object value);
+
+    internal abstract void WriteObject(Writer w, object value);
+
+    internal abstract object? ReadObject(Reader r);
+}
+
 /// <summary>How a .NET type is packed (format: xsigma_capi.h). Used by generated code only.</summary>
-public abstract class Codec<T>
+public abstract class Codec<T> : Codec
 {
     public abstract void Write(Writer w, T value);
 
     public abstract T Read(Reader r);
+
+    internal override Type Type => Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
+
+    internal override bool Takes(object value) => value is T;
+
+    internal override void WriteObject(Writer w, object value) => Write(w, (T)value);
+
+    internal override object? ReadObject(Reader r) => Read(r);
 }
 
 internal sealed class DelegateCodec<T> : Codec<T>
@@ -267,4 +287,34 @@ public static class Codecs
                 g.Write(w, v.Item7);
             },
             r => (a.Read(r), b.Read(r), c.Read(r), d.Read(r), e.Read(r), f.Read(r), g.Read(r)));
+
+    /// <summary>
+    /// <c>std::variant</c>: an object of one of the types; a number may widen, as in C#.
+    /// </summary>
+    public static Codec<object> Variant(params Codec[] alternatives) =>
+        Make<object>(
+            (w, v) =>
+            {
+                for (object? x = v; x is not null; x = Wider(x))
+                {
+                    int i = Array.FindIndex(alternatives, a => a.Takes(x));
+                    if (i >= 0)
+                    {
+                        w.PutByte(i);
+                        alternatives[i].WriteObject(w, x);
+                        return;
+                    }
+                }
+                string types = string.Join(" or ", Array.ConvertAll(alternatives, a => a.Type.Name));
+                throw new ArgumentException($"expected {types}, got {v?.GetType().Name ?? "null"}");
+            },
+            r => alternatives[r.GetByte()].ReadObject(r)!);
+
+    private static object? Wider(object value) => value switch
+    {
+        int i => (object)(long)i,
+        long l => (object)(double)l,
+        float f => (object)(double)f,
+        _ => null,
+    };
 }

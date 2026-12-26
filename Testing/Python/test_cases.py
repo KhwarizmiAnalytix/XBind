@@ -110,6 +110,25 @@ def test_library_exceptions() -> None:
     assert error.ancestors == ["cases::library_error"]
 
 
+def test_variants() -> None:
+    days = next(f for f in cases().module.functions if f.name == "days")
+    when = days.params[0].type
+    assert (when.category, when.cpp) == (
+        "variant",
+        "const std::variant<cases::event_date, cases::period>&",
+    )
+    assert [a.name for a in when.args] == ["cases::event_date", "cases::period"]
+    index = cases()
+    files = {
+        f.path: f.content
+        for f in PythonBackend().generate(index.module, index, GenerateOptions())
+    }
+    stub = files["python/xsb_cases/__init__.pyi"]
+    assert "def days(when: datetime.date | float | str) -> float: ..." in stub
+    assert "def last(amount: float | Ladder) -> float: ..." in stub
+    assert "def read_all(texts: Sequence[str]) -> list[float | str]: ..." in stub
+
+
 def test_skipped_members_say_why() -> None:
     skipped = {s.name: s.reason for s in cases().module.skipped}
     assert "requires" in skipped["cases::matrix_d::trace"]

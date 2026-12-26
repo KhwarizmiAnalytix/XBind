@@ -389,6 +389,61 @@ template <typename A, typename B> struct convert<std::pair<A, B>>
         return {convert<A>::write(v.first), convert<B>::write(v.second)};
     }
 };
+// The first alternative that can read the argument. When none can, the error has all the reasons.
+template <typename T> table result(const T& v);
+template <typename... Ts> struct convert<std::variant<Ts...>>
+{
+    static constexpr int rank = ((convert<Ts>::rank == 0) && ...) ? 0 : 2;  // of several sizes
+    static std::variant<Ts...> read(const view& v)
+    {
+        if constexpr (rank == 0)
+        {
+            one_value(v);
+        }
+        return read(v, std::index_sequence_for<Ts...>{});
+    }
+    template <std::size_t... I>
+    static std::variant<Ts...> read(const view& v, std::index_sequence<I...> /*unused*/)
+    {
+        std::optional<std::variant<Ts...>> out;
+        std::string                        why;
+        (void)(take<I, Ts>(v, out, why) || ...);
+        xsigma_capi::require(out.has_value(), why.c_str());
+        return std::move(*out);
+    }
+    static auto write(const std::variant<Ts...>& v)
+    {
+        return std::visit(
+            [](const auto& x)
+            {
+                if constexpr (rank == 0)
+                {
+                    return output(convert<std::decay_t<decltype(x)>>::write(x));
+                }
+                else
+                {
+                    return result(x);
+                }
+            },
+            v);
+    }
+
+private:
+    template <std::size_t I, typename T>
+    static bool take(const view& v, std::optional<std::variant<Ts...>>& out, std::string& why)
+    {
+        try
+        {
+            out.emplace(std::in_place_index<I>, convert<T>::read(v));
+            return true;
+        }
+        catch (const std::exception& e)
+        {
+            why += (why.empty() ? "" : "; ") + std::string(e.what());
+            return false;
+        }
+    }
+};
 // Blank cells at the end are ignored, so a formula can refer to a longer range than it needs.
 template <typename T> struct convert<std::vector<T>>
 {

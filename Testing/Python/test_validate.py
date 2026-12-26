@@ -122,6 +122,17 @@ def test_output_parameters() -> None:
         assert "return the result" in error
 
 
+def test_alternatives_that_look_alike() -> None:
+    errors = _errors(parse_invalid("variant_alternatives"))
+    assert len(errors) == 2
+    for line, name, alike in (
+        (9, "inv::set", "double and float"),
+        (10, "inv::add", "std::string and std::string_view"),
+    ):
+        error = next(e for e in errors if f"inv/api.h:{line}: error: {name} " in e)
+        assert f"a script cannot tell the alternatives {alike} apart" in error
+
+
 def test_one_name_for_two_declarations() -> None:
     errors = _errors(parse_invalid("duplicate_names"))
     assert [e.splitlines()[0] for e in errors] == [

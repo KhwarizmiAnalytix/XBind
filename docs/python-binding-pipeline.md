@@ -95,6 +95,7 @@ Typical conversions include:
 | `double` | `float` |
 | `std::string` | `str` |
 | `std::optional<T>` | `T` or `None` |
+| `std::variant<A, B>` | `A` or `B` |
 | `std::vector<T>` | `list[T]` |
 | `std::shared_ptr<T>` | Python object wrapping a C++ shared pointer |
 

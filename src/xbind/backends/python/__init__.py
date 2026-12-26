@@ -1354,7 +1354,7 @@ class _Generator:
                     found.add(decl.header)
                 if self.handle_class(x):
                     objects.add(x.name)
-                if x.category == "function" or (
+                if x.category in ("function", "variant") or (
                     x.category in ("vector", "map", "optional", "tuple")
                     and any(y.category == "shared_ptr" for y in x.walk())
                 ):
@@ -1378,6 +1378,7 @@ class _Generator:
             args = ", ".join(a.cpp for a in t.args)
             caster = {
                 "function": f"function_caster<{args}>",
+                "variant": f"variant_caster<{args}>",
                 "vector": f"list_caster<{cpp}, {args}>",
                 "optional": f"optional_caster<{cpp}>",
                 "map": f"map_caster<{cpp}, {args}>",
@@ -1387,7 +1388,7 @@ class _Generator:
                 (
                     cpp,
                     f"xbind::{caster}"
-                    if t.category == "function"
+                    if t.category in ("function", "variant")
                     else f"xbind::container_caster<{cpp}, {caster}>",
                 )
             )

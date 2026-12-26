@@ -41,7 +41,7 @@ from xbind.model.api import (
     TypeIndex,
     TypeRef,
 )
-from xbind.model.docs import docstring
+from xbind.model.docs import docstring, state_alternatives
 from xbind.model.lowering import exception_mapping, selected
 from xbind.model.value_kinds import has_invalid
 from xbind.plugins import value_kinds
@@ -356,6 +356,8 @@ class _CSharp:
             if returns == "void":
                 return f"{SYS}.Action" + (f"<{', '.join(params)}>" if params else "")
             return f"{SYS}.Func<{', '.join([*params, returns])}>"
+        if t.category == "variant":
+            return "object"
         if len(args) == 2 and t.category in ("map", "unordered_map"):
             return f"{DICT}<{', '.join(args)}>"
         return f"({', '.join(args)})"
@@ -382,6 +384,8 @@ class _CSharp:
             expr = f'{RT}.Codecs.Object<{clr}>("{self.record(t)}")'
         elif t.category == "enum":
             expr = f"{RT}.Codecs.Enumeration<{clr}>()"
+        elif t.category == "variant":
+            expr = f"{RT}.Codecs.Variant({', '.join(self.codec(a) for a in t.args)})"
         else:
             containers = {
                 "vector": "ListOf",
@@ -422,6 +426,19 @@ class _CSharp:
                     return False
         return True
 
+    def documented(self, doc: Doc, params: list[CParam], returns: TypeRef) -> Doc:
+        return state_alternatives(
+            doc,
+            [(p.name, p.type) for p in params],
+            returns,
+            lambda a: _readable(self.ctype(a, True, False)),
+        )
+
+    def constructor_doc(self, fn: CFunction) -> Doc:
+        assert fn.source is not None
+        doc = replace(fn.source.doc, returns="")  # from_string: a constructor has none
+        return self.documented(doc, fn.params, TypeRef("void", "void"))
+
     # ------------------------------------------------------------- members
     def signature(self, m: _Method) -> tuple[str, ...]:
         return (m.name, *(self.ctype(p.type, True, False) for p in m.params))
@@ -459,7 +476,7 @@ class _CSharp:
                 f.returns,
                 f,
                 bases.get((id(f.source), len(f.params))),
-                doc=decl.doc,
+                doc=self.documented(decl.doc, f.params, f.returns),
                 location=decl.location,
             )
             src = f.source
@@ -485,7 +502,7 @@ class _CSharp:
                         None,
                         abstract=v.pure,
                         protected=True,
-                        doc=v.doc,
+                        doc=self.documented(v.doc, params, v.returns),
                         location=v.location,
                     )
                 )
@@ -834,7 +851,7 @@ class _CSharp:
                     "}",
                 ]
             doc = self.xmldoc(
-                replace(first.source.doc, returns=""),  # from_string: a constructor has none
+                self.constructor_doc(first),
                 "    ",
                 {p.name: n for p, n in zip(first.params, names, strict=True)},
             )
@@ -1101,7 +1118,7 @@ class _CSharp:
                 fn.returns,
                 fn,
                 static=True,
-                doc=src.doc,
+                doc=self.documented(src.doc, fn.params, fn.returns),
                 location=src.location,
             )
             if m.name == name:
@@ -1277,7 +1294,7 @@ class _CSharp:
                 first = made or script
                 assert first is not None and first.source is not None
                 names = [self.param_name(p, i) for i, p in enumerate(first.params)]
-                doc = replace(first.source.doc, returns="")
+                doc = self.constructor_doc(first)
                 params = ", ".join(
                     f"{self.ref_type(p.type)} {n}"
                     for p, n in zip(first.params, names, strict=True)

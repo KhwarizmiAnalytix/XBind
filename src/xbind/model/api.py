@@ -46,6 +46,7 @@ TYPE_CATEGORIES = (
     "span",
     "map",
     "tuple",
+    "variant",
     "function",
     "shared_ptr",
     "unsupported",

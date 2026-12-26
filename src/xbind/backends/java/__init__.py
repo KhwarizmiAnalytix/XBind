@@ -40,7 +40,7 @@ from xbind.model.api import (
     TypeIndex,
     TypeRef,
 )
-from xbind.model.docs import docstring
+from xbind.model.docs import docstring, state_alternatives
 from xbind.model.lowering import exception_mapping, selected
 from xbind.model.value_kinds import has_invalid
 from xbind.plugins import value_kinds
@@ -316,6 +316,8 @@ class _Java:
             return f"{RT}.Functions.{kind}{len(params)}" + (
                 f"<{', '.join(names)}>" if names else ""
             )
+        if t.category == "variant":
+            return "Object"
         if len(args) == 2 and t.category in ("map", "unordered_map"):
             return f"java.util.Map<{', '.join(args)}>"
         return f"{RT}.Tuple{len(args)}<{', '.join(args)}>"
@@ -345,6 +347,12 @@ class _Java:
             expr = f'{RT}.Codec.object({java}.class, "{self.record(t)}")'
         elif t.category == "enum":
             expr = f"{RT}.Codec.enumeration(v -> v.value(), v -> {java}.fromValue(v))"
+        elif t.category == "variant":
+            each = (
+                f"{RT}.Codec.alternative({self.raw_class(a, True)}, {self.codec(a)})"
+                for a in t.args
+            )
+            expr = f"{RT}.Codec.variant({', '.join(each)})"
         else:
             make = {
                 "vector": "list",
@@ -376,6 +384,19 @@ class _Java:
                     )
                     return False
         return True
+
+    def documented(self, doc: Doc, params: list[CParam], returns: TypeRef) -> Doc:
+        return state_alternatives(
+            doc,
+            [(p.name, p.type) for p in params],
+            returns,
+            lambda a: self.jtype(a, True),
+        )
+
+    def constructor_doc(self, fn: CFunction) -> Doc:
+        assert fn.source is not None
+        doc = replace(fn.source.doc, returns="")  # from_string: a constructor has none
+        return self.documented(doc, fn.params, TypeRef("void", "void"))
 
     # ------------------------------------------------------------- members
     def signature(self, m: _Method) -> tuple[str, ...]:
@@ -412,7 +433,7 @@ class _Java:
                 f.returns,
                 f,
                 bases.get((id(f.source), len(f.params))),
-                doc=decl.doc,
+                doc=self.documented(decl.doc, f.params, f.returns),
                 location=decl.location,
             )
             src = f.source
@@ -437,7 +458,7 @@ class _Java:
                         None,
                         abstract=v.pure,
                         protected=True,
-                        doc=v.doc,
+                        doc=self.documented(v.doc, params, v.returns),
                         location=v.location,
                     )
                 )
@@ -751,7 +772,7 @@ class _Java:
                     "}",
                 ]
             doc = self.javadoc(
-                replace(first.source.doc, returns=""),  # from_string: a constructor has none
+                self.constructor_doc(first),
                 "    ",
                 {p.name: n for p, n in zip(first.params, names, strict=True)},
             )
@@ -770,8 +791,8 @@ class _Java:
             ]
         return out
 
-    def raw_class(self, t: TypeRef) -> str:
-        return self.jtype(t).split("<")[0] + ".class"
+    def raw_class(self, t: TypeRef, boxed: bool = False) -> str:
+        return self.jtype(t, boxed).split("<")[0] + ".class"
 
     def script_support(self, cls: Class) -> list[str]:
         simple = self.simple(cls.qualname)
@@ -1032,7 +1053,7 @@ class _Java:
                 fn.returns,
                 fn,
                 static=True,
-                doc=src.doc,
+                doc=self.documented(src.doc, fn.params, fn.returns),
                 location=src.location,
             )
             sig = self.signature(m)
@@ -1206,7 +1227,7 @@ class _Java:
                 first = made or script
                 assert first is not None and first.source is not None
                 names = [self.param_name(p, i) for i, p in enumerate(first.params)]
-                doc = replace(first.source.doc, returns="")
+                doc = self.constructor_doc(first)
                 params = ", ".join(
                     f"{self.jtype(p.type)} {n}"
                     for p, n in zip(first.params, names, strict=True)

@@ -71,6 +71,7 @@ Typical mappings:
 | `std::string` | `String` |
 | enum | Java `enum` |
 | optional | nullable object |
+| variant | `Object` |
 | vector | array or `List<T>` |
 | exposed class | Java class |
 

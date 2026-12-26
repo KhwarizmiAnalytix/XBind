@@ -53,7 +53,8 @@
       "properties": {
         "category": {
           "enum": ["void", "builtin", "string", "string_view", "enum", "record", "vector",
-                   "optional", "span", "map", "tuple", "function", "shared_ptr", "unsupported"]
+                   "optional", "span", "map", "tuple", "variant", "function", "shared_ptr",
+                   "unsupported"]
         },
         "cpp": {"type": "string"},
         "name": {"type": "string"},

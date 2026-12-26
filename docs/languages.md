@@ -16,6 +16,7 @@ What an annotated C++ API looks like to the people who use it. How to annotate i
 | vector of tuples or vectors | `list` | `List<…>` | `List<…>` | table |
 | `std::map<K, V>` | `dict` | `Map<K, V>` | `Dictionary<K, V>` | table: the key, then the value |
 | `std::pair`, `std::tuple` | `tuple` | `Tuple2` … `Tuple4` | `(A, B, …)`, up to 7 | row |
+| `std::variant<A, B>` | what `A` or `B` accepts | `Object`: one of them | `object`: one of them | what `A` or `B` accepts |
 | `std::function` | callable | lambda | `Func<…>`, `Action<…>` | not available |
 | `EXTENSIBLE` class | subclass it | extend it | derive from it | not available |
 | `std::invalid_argument`, `domain_error`, `length_error`, `range_error` | `ValueError` | `IllegalArgumentException` | `ArgumentException` | `#VALUE!` |
@@ -24,6 +25,14 @@ What an annotated C++ API looks like to the people who use it. How to annotate i
 | `std::bad_alloc` | `MemoryError` | `OutOfMemoryError` | `OutOfMemoryException` | `#VALUE!` |
 | an exposed exception class | class | class | class | `#VALUE!` |
 | other exceptions | `RuntimeError` | `NativeException` | `XBind.NativeException` | `#VALUE!` |
+
+A `std::variant` argument becomes the first alternative that takes the value, so one C++ function
+with a variant serves every language where overloads would not (Excel has none, and Java would
+need one for each combination). Python tries the value as it is before converting it. Java and C#
+go by the object's class, and widen `int` to `long` to `double`; the generated documentation says
+which types an `Object` may be. A cell is read by each alternative in turn. Alternatives that a
+script could not tell apart (`double` and `float`, or two that are text) fail the build when they
+are an argument.
 
 ## Python
 

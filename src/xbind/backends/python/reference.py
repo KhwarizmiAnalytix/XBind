@@ -10,6 +10,8 @@ package defines.
 
 from __future__ import annotations
 
+import ast
+from collections.abc import Iterable
 from dataclasses import replace
 
 from xbind import plugins
@@ -67,6 +69,20 @@ _USES = {
 }
 
 
+def union(hints: Iterable[str]) -> str:
+    """``A | B`` of type hints, which may be unions themselves; None comes last."""
+
+    def members(hint: ast.expr) -> list[str]:
+        if isinstance(hint, ast.BinOp):
+            return members(hint.left) + members(hint.right)
+        return [ast.unparse(hint)]
+
+    names = dict.fromkeys(
+        name for hint in hints for name in members(ast.parse(hint, mode="eval").body)
+    )
+    return " | ".join(sorted(names, key=lambda name: name == "None"))
+
+
 class _Reference:
     def __init__(self, gen: _Generator) -> None:
         self.gen = gen
@@ -114,6 +130,8 @@ class _Reference:
             return f"dict[{self.type(t.args[0])}, {self.type(t.args[1])}]"
         if c == "tuple":
             return f"tuple[{', '.join(self.type(a) for a in t.args)}]"
+        if c == "variant":
+            return union(self.type(a) for a in t.args)
         if c == "function":
             ret, *args = t.args
             return (

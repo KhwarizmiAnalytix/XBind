@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from xbind import plugins
 from xbind.model.api import Class, Field, Function, Module, TypeIndex, TypeRef
+from xbind.model.value_kinds import FLOATING
 
 
 @dataclass(frozen=True)
@@ -237,6 +239,31 @@ def unknown_type(t: TypeRef, index: TypeIndex) -> str:
     return ""
 
 
+def _seen_as(t: TypeRef, index: TypeIndex) -> str:
+    """What a script sees of a type: by this it chooses an alternative of a variant."""
+    if t.category in ("shared_ptr", "optional"):
+        return _seen_as(t.args[0], index)
+    if t.category == "builtin" and t.base_cpp != "bool":
+        return "double" if t.base_cpp in FLOATING else "int"
+    if t.category == "string_view":
+        return "string"
+    cls = index.classes.get(t.name) if t.category == "record" else None
+    if cls is not None and cls.kind == "value":
+        kind = plugins.value_kinds().get(cls.value_kind or "")
+        return kind.wire if kind else t.name
+    return t.name or (t.base_cpp if t.category == "builtin" else t.category)
+
+
+def _alike(t: TypeRef, index: TypeIndex) -> str:
+    """Two alternatives of a variant that a script cannot tell apart; "" when there are none."""
+    seen: dict[str, TypeRef] = {}
+    for a in t.args:
+        other = seen.setdefault(_seen_as(a, index), a)
+        if other is not a:
+            return f"{other.cpp} and {a.cpp}"
+    return ""
+
+
 def crossing_problem(t: TypeRef, result: bool, index: TypeIndex, language: str) -> str:
     """Why a caller outside C++ cannot pass (or get) a ``t``; "" when it can."""
     python = language == "python"
@@ -260,6 +287,9 @@ def crossing_problem(t: TypeRef, result: bool, index: TypeIndex, language: str) 
         return "returning a function is not supported"
     if t.category == "span" and t.args[0].base_cpp == "bool":
         return "std::span<bool> is not supported"
+    for x in t.walk() if not result else []:
+        if x.category == "variant" and (alike := _alike(x, index)):
+            return f"a script cannot tell the alternatives {alike} apart"
     for x in t.walk()[1:]:
         if x.category == "span" or (
             not python

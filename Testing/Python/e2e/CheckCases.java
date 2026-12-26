@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 OR LicenseRef-Commercial
 
 import io.xbind.NativeException;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -18,6 +19,7 @@ import xsb_cases.Fn;
 import xsb_cases.Holder;
 import xsb_cases.Inst;
 import xsb_cases.Job;
+import xsb_cases.Ladder;
 import xsb_cases.Leaf;
 import xsb_cases.LibraryError;
 import xsb_cases.MatrixD;
@@ -55,6 +57,25 @@ public final class CheckCases {
             return;
         }
         throw new AssertionError("expected " + type);
+    }
+
+    static void variants() {
+        same(Cases.days(LocalDate.of(1900, 1, 12)), 12.0);
+        same(Cases.days("5Y"), 500.0);
+        fails(IllegalArgumentException.class, "invalid period bad", () -> Cases.days("bad"));
+        fails(IllegalArgumentException.class, "expected LocalDate or String, got Double",
+                () -> Cases.days(1.0));
+        fails(IllegalArgumentException.class, "got null", () -> Cases.days(null));
+        Ladder ladder = new Ladder();
+        ladder.setLater(new double[] {2, 3});
+        same(Cases.last(7), 7.0);
+        same(Cases.last(7L), 7.0);
+        same(Cases.last(7.5F), 7.5);
+        same(Cases.last(ladder), 3.0);
+        same(Cases.rateOf(new Curve(0.5)), 0.5);
+        same(Cases.readAll(List.of("1.5", "a")), List.of(1.5, "a"));
+        same(Cases.twice(2), 4.0);
+        same(((double[]) Cases.twice(new double[] {1, 2.5}))[1], 5.0);
     }
 
     static void nulls() { // M1
@@ -188,6 +209,7 @@ public final class CheckCases {
     }
 
     public static void main(String[] args) {
+        variants();
         nulls();
         readOnly();
         lent();

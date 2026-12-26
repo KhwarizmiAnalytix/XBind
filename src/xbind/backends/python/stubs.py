@@ -30,7 +30,7 @@ from xbind.backends.python import (
     _pyarg,
     package_name,
 )
-from xbind.backends.python.reference import _Reference, python_exception
+from xbind.backends.python.reference import _Reference, python_exception, union
 from xbind.model import naming
 from xbind.model.api import Class, Doc, Enum, Function, TypeRef
 from xbind.model.docs import docstring
@@ -178,6 +178,8 @@ class _Stub:
             return f"dict[{self.argument(t.args[0])}, {self.argument(t.args[1])}]"
         if c == "tuple":
             return f"tuple[{', '.join(self.argument(a) for a in t.args)}]"
+        if c == "variant":
+            return union(self.argument(a) for a in t.args)
         if c == "function":
             ret, *args = t.args
             self.needs.add("Callable")

@@ -28,6 +28,7 @@
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace xbind
@@ -309,6 +310,59 @@ struct container_caster : Caster
         else  // a tuple, which is put together from the converters of its items
         {
             return !has_null(static_cast<Value>(static_cast<Caster&>(*this)));
+        }
+    }
+};
+
+// ------------------------------------------------------------------ one of several types
+/// Converter of std::variant: the first alternative that takes the value as it is, else the first
+/// that can convert it. One that reads text throws when it cannot, but the next one may; the
+/// error has the reasons of all when none can.
+template <typename... T>
+struct variant_caster : py::detail::variant_caster<std::variant<T...>>
+{
+    bool load(py::handle src, bool convert)
+    {
+        std::string why;
+        if ((take<T>(src, false, why) || ...))
+        {
+            return true;
+        }
+        why.clear();
+        if (convert && (take<T>(src, true, why) || ...))
+        {
+            return true;
+        }
+        if (!why.empty())
+        {
+            throw py::value_error(why);
+        }
+        return false;
+    }
+
+private:
+    template <typename U>
+    bool take(py::handle src, bool convert, std::string& why)
+    {
+        py::detail::make_caster<U> caster;
+        try
+        {
+            if (!caster.load(src, convert))
+            {
+                return false;
+            }
+            U item = py::detail::cast_op<U>(std::move(caster));
+            if (has_null(item))
+            {
+                return false;
+            }
+            this->value.template emplace<U>(std::move(item));
+            return true;
+        }
+        catch (const std::exception& e)
+        {
+            why += (why.empty() ? "" : "; ") + std::string(e.what());
+            return false;
         }
     }
 };

@@ -30,7 +30,7 @@ import java.util.function.Function;
  */
 public final class Library {
     public static final String PATH_PROPERTY = "xbind.library.path";
-    private static final int CAPI_VERSION = 3;
+    private static final int CAPI_VERSION = 4;
 
     private record Type(Class<? extends NativeObject> type,
             Function<Handle, ? extends NativeObject> make) {}

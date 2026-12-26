@@ -454,6 +454,8 @@ def _cell(t: TypeRef, index: TypeIndex, result: bool = False) -> str:
     if c == "optional":
         inner = _cell(t.args[0], index, result)
         return f"{inner}, {'#N/A' if result else 'or empty'}"
+    if c == "variant":
+        return " or ".join(dict.fromkeys(_cell(a, index, result) for a in t.args))
     if c in ("vector", "span"):
         if t.args and t.args[0].category in ("tuple", "vector"):
             return "table"
